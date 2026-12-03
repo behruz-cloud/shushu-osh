@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Bell, HandPlatter, Sparkles, Receipt, TriangleAlert, Clock, Plus, Send, Search, Volume2, VolumeX, ChevronRight, UserCheck, Hourglass, Utensils } from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
+import { Bell, HandPlatter, Sparkles, Receipt, TriangleAlert, Clock, Plus, Send, Search, Volume2, VolumeX, ChevronRight, UserCheck, Hourglass, Utensils, Coffee } from "lucide-react";
 import { useNow, mins, hhmm, num, fmt, cx, sum, live, billOf, defSel, chime, unlockAudio, useAudioReady, useWakeLock, PAY_FULL } from "./lib.js";
-import { Button, Sheet, Segmented, Logo, Online, LogoutBtn, Badge, Stepper, toast } from "./ui.jsx";
+import { Button, Sheet, Segmented, Logo, Online, LogoutBtn, Badge, Stepper, toast, Appear, SPRING, SOFT } from "./ui.jsx";
 
 const CALL = { waiter: "Ofitsiantni chaqiryapti", non: "Qoʻshimcha non soʻradi", idish: "Salfetka yoki idish soʻradi", toza: "Stolni tozalashni soʻradi" };
 const TELEGRAM_SVG = <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M21.9 4.6 18.8 19.3c-.2 1-.8 1.3-1.7.8l-4.6-3.4-2.2 2.1c-.3.3-.5.5-1 .5l.3-4.7 8.6-7.8c.4-.3-.1-.5-.6-.2L6.9 13.3 2.4 11.9c-1-.3-1-1 .2-1.5L20.6 3.4c.8-.3 1.6.2 1.3 1.2z" /></svg>;
@@ -17,6 +18,17 @@ export function tasksFor(data, T0, myId) {
   data.orders.filter((o) => !o.closed && mine(o.table)).forEach((o) => o.items.filter((i) => i.out && !i.ack && !i.cancel).forEach((i) => L.push({ id: "x" + i.id, pr: 4, n: o.table, at: i.outAt || o.created, kind: "out", o, i })));
   data.orders.filter((o) => o.status === "new" && T0 - o.created > 3 * 60000 && mine(o.table)).forEach((o) => L.push({ id: "w" + o.id, pr: 5, n: o.table, at: o.created, kind: "wait", o }));
   return L.sort((a, b) => a.pr - b.pr || a.at - b.at);
+}
+
+function ShiftToggle({ on, onChange }) {
+  return (
+    <button onClick={() => onChange(!on)} className={cx("press h-10 pl-1.5 pr-4 rounded-full flex items-center gap-2 text-[13.5px] font-semibold transition-colors", on ? "bg-green-50 text-green-800" : "bg-stone-100 text-stone-600")}>
+      <span className={cx("relative w-12 h-7 rounded-full transition-colors", on ? "bg-green-500" : "bg-stone-300")}>
+        <motion.span layout transition={SPRING} className={cx("absolute top-1 w-5 h-5 rounded-full bg-white shadow", on ? "right-1" : "left-1")} />
+      </span>
+      {on ? "Ishdaman" : "Ishda emas"}
+    </button>
+  );
 }
 
 export default function Waiter({ data, act, me, logout, online }) {
@@ -41,46 +53,54 @@ export default function Waiter({ data, act, me, logout, online }) {
   const urgentRef = useRef(0); urgentRef.current = urgent.filter((t) => t.kind !== "clean").length;
   useEffect(() => { const i = setInterval(() => { if (urgentRef.current > 0) chime("call"); }, 7000); return () => clearInterval(i); }, []);
 
-  const linkTg = async () => {
-    try { const r = await act("tg.link", {}); if (r.url) window.location.href = r.url; else toast("Telegram bot hali sozlanmagan. Administratorga ayting", "error"); } catch (e) {}
-  };
   const shownTables = scope === "mine" ? myTables : data.tables;
+  const setShift = (on) => act("shift.set", { on }, on ? "Ish boshlandi" : "Ish tugadi").catch(() => {});
   return (
-    <div className="min-h-screen bg-stone-100 pb-24">
-      <header className="bg-white border-b border-stone-200 sticky top-0 z-30">
-        <div className="max-w-[900px] mx-auto px-4 h-16 flex items-center gap-3">
-          <Logo size={36} />
-          <div className="leading-tight flex-1 min-w-0"><div className="font-bold text-[16px] truncate">{me.name}</div><Online online={online} /></div>
+    <div className="min-h-[100dvh] bg-stone-50 pb-24">
+      <header className="bg-white/90 backdrop-blur-xl sticky top-0 z-30 shadow-[0_1px_0_rgba(9,9,11,.06)]">
+        <div className="max-w-[900px] mx-auto px-4 h-[68px] flex items-center gap-3">
+          <div className="w-11 h-11 rounded-full bg-stone-950 text-white grid place-items-center font-bold text-[17px] shrink-0">{me.name[0]}</div>
+          <div className="leading-tight flex-1 min-w-0"><div className="font-bold text-[17px] truncate">{me.name}</div><Online online={online} /></div>
+          {meStaff && <ShiftToggle on={!!meStaff.onShift} onChange={setShift} />}
           <LogoutBtn onClick={logout} />
         </div>
       </header>
-      <main className="max-w-[900px] mx-auto px-3 pt-3 space-y-3">
-        {!sound && (
-          <button onClick={unlockAudio} className="w-full rounded-xl bg-amber-50 border border-amber-200 text-amber-950 px-4 py-3 flex items-center gap-3 text-left">
-            <VolumeX size={20} className="shrink-0" /><span className="flex-1 text-[14px]"><b>Ovozni yoqing.</b> Mijoz chaqirganda telefon jiringlaydi va titraydi.</span><ChevronRight size={18} />
-          </button>
-        )}
-        {data.settings.botOn && meStaff && !meStaff.tg && (
-          <div className="rounded-xl bg-white border border-stone-200 p-4 flex items-center gap-3">
-            <span className="w-10 h-10 rounded-full bg-[#2AABEE] text-white grid place-items-center shrink-0">{TELEGRAM_SVG}</span>
-            <div className="flex-1 text-[14px]"><b>Telegramni ulang.</b> Telefon qulflangan boʻlsa ham chaqiruvlar keladi.</div>
-            <Button size="sm" onClick={linkTg}>Ulash</Button>
-          </div>
-        )}
+      <main className="max-w-[900px] mx-auto px-4 pt-4 space-y-3">
+        <AnimatePresence initial={false}>
+          {!sound && (
+            <Appear key="snd"><button onClick={unlockAudio} className="press w-full rounded-[22px] bg-stone-950 text-white px-4 py-3.5 flex items-center gap-3 text-left">
+              <span className="w-10 h-10 rounded-full bg-white/10 grid place-items-center shrink-0"><VolumeX size={19} /></span><span className="flex-1 text-[14px]"><b>Ovozni yoqing.</b> Mijoz chaqirganda telefon jiringlaydi va titraydi.</span><ChevronRight size={18} />
+            </button></Appear>
+          )}
+          {data.settings.botOn && meStaff && !meStaff.tg && (
+            <Appear key="tg"><a href={data.settings.botUrl || "#"} className="press flex rounded-[22px] bg-white shadow-soft p-4 items-center gap-3">
+              <span className="w-11 h-11 rounded-full bg-[#2AABEE] text-white grid place-items-center shrink-0">{TELEGRAM_SVG}</span>
+              <div className="flex-1 text-[14px] leading-snug"><b>Telegram botga ulaning.</b><br /><span className="text-stone-500">Start → «Telefon raqamni yuborish» → «Roziman». Telefon qulfda boʻlsa ham chaqiruv keladi.</span></div>
+              <ChevronRight size={18} className="text-stone-400" />
+            </a></Appear>
+          )}
+          {meStaff && !meStaff.onShift && (
+            <Appear key="off"><div className="rounded-[22px] bg-amber-50 text-amber-900 px-4 py-3 text-[14px] flex items-center gap-3"><Coffee size={18} className="shrink-0" /><span className="flex-1">Siz hozir <b>ishda emassiz</b>. Smenaga chiqqaningizda yuqoridagi tugmani yoqing.</span></div></Appear>
+          )}
+        </AnimatePresence>
         <Segmented value={tab} onChange={setTab} items={[{ key: "tasks", label: "Vazifalar", badge: tasks.length || null }, { key: "tables", label: "Stollar" }]} />
 
-        {tab === "tasks" && (
-          tasks.length ? <div className="space-y-2">{tasks.map((t) => <TaskCard key={t.id} t={t} T0={T0} act={act} data={data} openTable={setSel} />)}</div>
-            : <div className="text-center py-16 text-stone-500"><Utensils className="mx-auto mb-2 text-stone-400" />Hozircha vazifa yoʻq.<div className="text-[13px] mt-1">Stollaringiz: {myTables.map((t) => t.n).join(", ") || "—"}</div></div>
-        )}
-        {tab === "tables" && (
-          <>
-            <Segmented size="sm" value={scope} onChange={setScope} items={[{ key: "mine", label: `Mening stollarim (${myTables.length})` }, { key: "all", label: "Barcha stollar" }]} />
-            <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
-              {shownTables.map((t) => <TableTile key={t.n} t={t} data={data} T0={T0} me={me} onClick={() => setSel(t.n)} />)}
-            </div>
-          </>
-        )}
+        {tab === "tasks" ? (
+            <motion.div key="t" initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.22 }}>
+              {tasks.length ? (
+                <div className="space-y-2.5"><AnimatePresence initial={false}>{tasks.map((t) => <Appear key={t.id}><TaskCard t={t} T0={T0} act={act} data={data} openTable={setSel} /></Appear>)}</AnimatePresence></div>
+              ) : (
+                <div className="text-center py-20"><div className="w-20 h-20 rounded-full bg-white shadow-soft grid place-items-center mx-auto"><Utensils size={30} className="text-stone-400" strokeWidth={1.6} /></div><div className="font-bold text-[19px] mt-4">Hozircha vazifa yoʻq</div><div className="text-[14px] text-stone-500 mt-1">Stollaringiz: {myTables.map((t) => t.n).join(", ") || "—"}</div></div>
+              )}
+            </motion.div>
+          ) : (
+            <motion.div key="s" initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.22 }} className="space-y-3">
+              <Segmented size="sm" value={scope} onChange={setScope} items={[{ key: "mine", label: `Mening stollarim (${myTables.length})` }, { key: "all", label: "Barchasi" }]} />
+              <div className="grid grid-cols-3 sm:grid-cols-5 gap-2.5">
+                {shownTables.map((t) => <TableTile key={t.n} t={t} data={data} T0={T0} me={me} onClick={() => setSel(t.n)} />)}
+              </div>
+            </motion.div>
+          )}
       </main>
       {sel && <TableSheet n={sel} data={data} act={act} me={me} T0={T0} onClose={() => setSel(null)} />}
     </div>
@@ -92,23 +112,26 @@ function TaskCard({ t, T0, act, data, openTable }) {
   const run = async (type, payload) => { setBusy(true); try { await act(type, payload); } catch (e) {} finally { setBusy(false); } };
   const zone = data.tables.find((x) => x.n === t.n)?.zone;
   const cfg = {
-    call: { icon: Bell, tone: "border-l-brand", title: CALL[t.c?.type], btn: <Button loading={busy} onClick={() => run("call.done", { id: t.c.id })}>Qabul qildim</Button> },
-    ready: { icon: HandPlatter, tone: "border-l-green-600", title: `Buyurtma №${t.o?.no} tayyor — olib boring`, sub: t.o && live(t.o).map((i) => `${i.qty}× ${i.name}`).join(", "), btn: <Button variant="success" loading={busy} onClick={() => run("order.served", { id: t.o.id })}>Olib bordim</Button> },
-    clean: { icon: Sparkles, tone: "border-l-amber-500", title: "Mijoz ketdi — stolni tozalang", btn: <Button variant="warning" loading={busy} onClick={() => run("table.cleaned", { n: t.n })}>Tozalandi</Button> },
-    bill: { icon: Receipt, tone: "border-l-stone-400", title: `Kassaga toʻlovga ketdi${t.c?.pay ? " · " + PAY_FULL[t.c.pay] : ""}` },
-    out: { icon: TriangleAlert, tone: "border-l-brand", title: `«${t.i?.name}» tugadi — mijozga ayting`, btn: <Button variant="secondary" loading={busy} onClick={() => run("item.ack", { id: t.o.id, itemId: t.i.id })}>Aytdim</Button> },
-    wait: { icon: Hourglass, tone: "border-l-amber-500", title: `№${t.o?.no} — oshxona hali qabul qilmadi` },
+    call: { icon: Bell, tone: "bg-brand text-white", title: CALL[t.c?.type], btn: <Button loading={busy} onClick={() => run("call.done", { id: t.c.id })}>Qabul qildim</Button> },
+    ready: { icon: HandPlatter, tone: "bg-green-500 text-white", title: `№${t.o?.no} tayyor — olib boring`, sub: t.o && live(t.o).map((i) => `${i.qty}× ${i.name}`).join(", "), btn: <Button variant="success" loading={busy} onClick={() => run("order.served", { id: t.o.id })}>Olib bordim</Button> },
+    clean: { icon: Sparkles, tone: "bg-amber-400 text-white", title: "Mijoz ketdi — stolni tozalang", btn: <Button variant="soft" loading={busy} onClick={() => run("table.cleaned", { n: t.n })}>Tozalandi</Button> },
+    bill: { icon: Receipt, tone: "bg-stone-200 text-stone-700", title: `Kassaga toʻlovga ketdi${t.c?.pay ? " · " + PAY_FULL[t.c.pay] : ""}` },
+    out: { icon: TriangleAlert, tone: "bg-brand-50 text-brand", title: `«${t.i?.name}» tugadi — mijozga ayting`, btn: <Button variant="soft" loading={busy} onClick={() => run("item.ack", { id: t.o.id, itemId: t.i.id })}>Aytdim</Button> },
+    wait: { icon: Hourglass, tone: "bg-amber-50 text-amber-700", title: `№${t.o?.no} — oshxona hali qabul qilmadi` },
   }[t.kind];
   const Ic = cfg.icon;
   return (
-    <div className={cx("rounded-xl bg-white border border-stone-200 border-l-4 p-3.5 flex items-center gap-3", cfg.tone, t.kind === "call" && "ring-alert")}>
+    <div className={cx("rounded-[24px] bg-white shadow-soft p-4 sm:flex sm:items-center sm:gap-3.5", t.kind === "call" && "ring-alert")}>
+      <div className="flex items-center gap-3.5 flex-1 min-w-0">
+      <span className={cx("w-12 h-12 rounded-full grid place-items-center shrink-0", cfg.tone)}><Ic size={21} /></span>
       <button onClick={() => openTable(t.n)} className="flex-1 min-w-0 text-left">
-        <div className="flex items-center gap-2 min-w-0"><Ic size={17} className="text-stone-500 shrink-0" /><span className="font-bold text-[17px] whitespace-nowrap">{t.n}-stol</span><span className="text-[12.5px] text-stone-500 truncate min-w-0">{zone}</span></div>{t.help && <div className="mt-1"><Badge tone="red">yordamingiz kerak</Badge></div>}
-        <div className="text-[14.5px] mt-0.5 font-medium">{cfg.title}</div>
-        {cfg.sub && <div className="text-[13px] text-stone-500 mt-0.5">{cfg.sub}</div>}
-        <div className="text-[12.5px] text-stone-400 mt-0.5 tnum">{mins(T0 - t.at)} oldin</div>
+        <div className="flex items-baseline gap-2 min-w-0"><span className="font-bold text-[19px] tracking-tight whitespace-nowrap">{t.n}-stol</span><span className="text-[12.5px] text-stone-500 truncate min-w-0">{zone}</span></div>
+        <div className="text-[14.5px] font-medium leading-snug">{cfg.title}</div>
+        {cfg.sub && <div className="text-[13px] text-stone-500 mt-0.5 line-clamp-2">{cfg.sub}</div>}
+        <div className="text-[12.5px] text-stone-400 mt-0.5 tnum">{mins(T0 - t.at)} oldin{t.help && <span className="text-brand font-semibold"> · yordam kerak</span>}</div>
       </button>
-      {cfg.btn}
+      </div>
+      {cfg.btn && <div className="mt-3 sm:mt-0 [&>button]:w-full sm:[&>button]:w-auto [&>button]:h-12">{cfg.btn}</div>}
     </div>
   );
 }
@@ -121,11 +144,11 @@ export function TableTile({ t, data, T0, me, onClick, showWaiter }) {
   const ses = t.sid && data.sessions[t.sid];
   const total = t.sid ? billOf(data.orders.filter((o) => o.sid === t.sid), data.settings.svc).total : 0;
   const state = call ? "call" : ready ? "ready" : bill ? "bill" : t.state;
-  const S = { free: ["bg-white border-dashed border-stone-300", "Boʻsh", "text-stone-400"], busy: ["bg-white border-stone-300", "Band", "text-stone-600"], cleaning: ["bg-amber-50 border-amber-300", "Tozalash", "text-amber-700"], call: ["bg-brand-50 border-brand ring-alert", "Chaqiryapti", "text-brand"], ready: ["bg-green-50 border-green-600 ring-ok", "Taom tayyor", "text-green-700"], bill: ["bg-stone-900 border-stone-900 text-white", "Kassada", "text-white/80"] }[state];
+  const S = { free: ["bg-white/60 ring-1 ring-inset ring-stone-200", "Boʻsh", "text-stone-400"], busy: ["bg-white shadow-soft", "Band", "text-stone-600"], cleaning: ["bg-amber-50 ring-1 ring-inset ring-amber-200", "Tozalash", "text-amber-700"], call: ["bg-brand-50 ring-2 ring-inset ring-brand ring-alert", "Chaqiryapti", "text-brand"], ready: ["bg-green-50 ring-2 ring-inset ring-green-500 ring-ok", "Taom tayyor", "text-green-700"], bill: ["bg-stone-950 text-white", "Kassada", "text-white/70"] }[state];
   const w = data.staff.find((x) => x.id === t.waiterId);
   return (
-    <button onClick={onClick} className={cx("w-full rounded-xl border-2 p-2.5 text-left min-h-[92px] flex flex-col transition active:scale-[.98]", S[0])}>
-      <div className="flex items-start justify-between"><span className="text-[24px] font-bold leading-none tnum">{t.n}</span>{me && t.waiterId === me.staffId && <UserCheck size={15} className="opacity-50" />}</div>
+    <button onClick={onClick} className={cx("press w-full rounded-[22px] p-3 text-left min-h-[98px] flex flex-col transition-colors", S[0])}>
+      <div className="flex items-start justify-between"><span className="text-[26px] font-bold leading-none tnum tracking-tight">{t.n}</span>{me && t.waiterId === me.staffId && <UserCheck size={15} className="opacity-50" />}</div>
       <span className={cx("text-[12px] font-semibold mt-1", S[2])}>{S[1]}</span>
       <span className={cx("mt-auto text-[12px] tnum", state === "bill" ? "text-white/70" : "text-stone-500")}>{ses ? `${num(total)} · ${mins(T0 - ses.openedAt)}` : showWaiter ? w?.name || "" : ""}</span>
       {showWaiter && ses && <span className={cx("text-[11.5px] truncate", state === "bill" ? "text-white/70" : "text-stone-500")}>{w?.name}</span>}
@@ -151,7 +174,7 @@ function TableSheet({ n, data, act, me, T0, onClose }) {
         {ses && <span className="ml-auto tnum">{hhmm(ses.openedAt)} dan beri</span>}
       </div>
       {calls.map((c) => (
-        <div key={c.id} className="rounded-xl bg-brand-50 px-3.5 py-3 mb-2 flex items-center gap-3">
+        <div key={c.id} className="rounded-[20px] bg-brand-50 px-4 py-3 mb-2 flex items-center gap-3">
           <Bell size={18} className="text-brand shrink-0" /><div className="flex-1 text-[14.5px] font-medium">{c.type === "bill" ? `Kassaga toʻlovga ketdi${c.pay ? " · " + PAY_FULL[c.pay] : ""}` : CALL[c.type]}<div className="text-[12.5px] text-stone-500 font-normal">{mins(T0 - c.at)} oldin</div></div>
           {c.type !== "bill" && <Button size="sm" onClick={() => act("call.done", { id: c.id })}>Qabul qildim</Button>}
         </div>
@@ -159,7 +182,7 @@ function TableSheet({ n, data, act, me, T0, onClose }) {
       {!ords.length && <div className="py-10 text-center text-stone-500 text-[14.5px]">{t.state === "cleaning" ? "Mijoz ketdi. Stolni tozalang." : "Hozircha buyurtma yoʻq"}</div>}
       <div className="space-y-2.5">
         {ords.slice().reverse().map((o) => (
-          <div key={o.id} className="rounded-xl border border-stone-200 p-3">
+          <div key={o.id} className="rounded-[20px] bg-stone-50 p-4">
             <div className="flex items-center gap-2"><span className="font-semibold">№{o.no}</span><span className="text-[12.5px] text-stone-500 tnum">{hhmm(o.created)} · {o.by === "ofitsiant" ? o.byName : "mijoz"}</span>
               <span className="ml-auto"><Badge tone={o.status === "ready" ? "green" : o.status === "served" ? "stone" : o.status === "cooking" ? "amber" : "red"}>{{ new: "Yangi", cooking: "Tayyorlanmoqda", ready: "Tayyor", served: "Yetkazildi" }[o.status]}</Badge></span></div>
             <div className="mt-2 space-y-1">
@@ -178,7 +201,7 @@ function TableSheet({ n, data, act, me, T0, onClose }) {
         ))}
       </div>
       {ords.length > 0 && (
-        <div className="mt-3 rounded-xl bg-stone-50 p-3.5 text-[14.5px] space-y-1">
+        <div className="mt-3 rounded-[20px] bg-stone-950 text-white p-4 text-[14.5px] space-y-1 [&_.text-stone-600]:text-white/60">
           <div className="flex justify-between"><span className="text-stone-600">Taomlar</span><span className="tnum">{fmt(bill.sub)}</span></div>
           <div className="flex justify-between"><span className="text-stone-600">Xizmat haqi</span><span className="tnum">{fmt(bill.svc)}</span></div>
           <div className="flex justify-between font-bold text-[16px]"><span>Jami</span><span className="tnum">{fmt(bill.total)}</span></div>
@@ -211,12 +234,12 @@ export function PosSheet({ n, data, act, onClose }) {
           <div className="max-h-[22vh] overflow-y-auto mb-2 divide-y divide-stone-100">
             {cart.map((l) => { const m = data.menu.find((x) => x.id === l.mid); return <div key={l.mid} className="flex items-center gap-2 py-1.5"><span className="flex-1 text-[14px] font-medium truncate">{m.name}</span><Stepper size="sm" min={0} value={l.qty} onChange={(v) => setCart((c) => (v <= 0 ? c.filter((x) => x.mid !== l.mid) : c.map((x) => (x.mid === l.mid ? { ...x, qty: v } : x))))} /><span className="tnum w-20 text-right text-[14px]">{num(m.price * l.qty)}</span></div>; })}
           </div>
-          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Oshxonaga izoh (ixtiyoriy)" className="w-full h-10 rounded-lg border border-stone-300 px-3 text-[14px] mb-2 outline-none focus:border-stone-900" />
+          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Oshxonaga izoh (ixtiyoriy)" className="w-full h-11 rounded-full bg-stone-100 px-4 text-[14.5px] mb-2 outline-none" />
           <Button size="lg" className="w-full" loading={busy} onClick={send}><Send size={17} /> Oshxonaga yuborish · {fmt(total)}</Button>
         </div>) : null}>
-      <div className="relative mb-2"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Qidirish" className="w-full h-10 rounded-lg bg-stone-100 pl-9 pr-3 text-[14.5px] outline-none" /></div>
+      <div className="relative mb-2"><Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Qidirish" className="w-full h-11 rounded-full bg-stone-100 pl-10 pr-4 text-[15px] outline-none" /></div>
       <div className="flex gap-1.5 overflow-x-auto no-scrollbar mb-2">
-        {[["all", "Hammasi"], ...data.cats].map(([k, l]) => <button key={k} onClick={() => setCat(k)} className={cx("shrink-0 h-8 px-3 rounded-lg text-[13px] font-medium", cat === k ? "bg-stone-900 text-white" : "bg-stone-100")}>{l}</button>)}
+        {[["all", "Hammasi"], ...data.cats].map(([k, l]) => <button key={k} onClick={() => setCat(k)} className={cx("press shrink-0 h-9 px-3.5 rounded-full text-[13.5px] font-medium", cat === k ? "bg-stone-950 text-white" : "bg-stone-100")}>{l}</button>)}
       </div>
       <div className="divide-y divide-stone-100">
         {items.map((m) => { const inC = cart.find((l) => l.mid === m.id)?.qty || 0; return (

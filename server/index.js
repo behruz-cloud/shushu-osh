@@ -18,10 +18,8 @@ const store = await import("./store.js");
 const domain = await import("./domain.js");
 const telegram = await import("./telegram.js");
 const { HttpError } = await import("./util.js");
-const backup = await import("./backup.js");
 
-await backup.restoreIfNeeded(store.DATA_DIR);
-store.load();
+await store.load();
 {
   // Admin yuklagan rasmlar holat ichida saqlanadi (bepul serverda disk o'chib ketishi mumkin)
   const st = store.get();
@@ -33,7 +31,6 @@ store.load();
   const url = (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || "").replace(/\/+$/, "");
   if (url && !st.settings.publicUrl) store.mutate((s) => { s.settings.publicUrl = url; });
 }
-const bk = backup.startBackup(store.get, store.getRev);
 const PORT = Number(process.env.PORT || 3000);
 const DIST = path.join(ROOT, "web", "dist");
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".woff2": "font/woff2", ".woff": "font/woff", ".json": "application/json", ".webmanifest": "application/manifest+json", ".mp3": "audio/mpeg" };
@@ -93,7 +90,7 @@ async function handle(req, res) {
   if (p.startsWith("/api/")) {
     const M = req.method;
     let m;
-    if (p === "/api/health") return send(res, 200, { ok: true, bot: telegram.botEnabled() });
+    if (p === "/api/health") return send(res, 200, { ok: true, bot: telegram.botEnabled(), botOk: telegram.botState.ok, db: store.dbInfo.on ? (store.dbInfo.ok ? "ok" : "xato") : "yoq", uptime: Math.round(process.uptime()) });
     if (p === "/api/menu" && M === "GET") return send(res, 200, domain.publicMenu());
     if (p === "/api/demo" && M === "GET") {
       const st = store.get();
@@ -129,10 +126,11 @@ async function handle(req, res) {
       const s = (await import("./store.js")).get();
       const item = s.menu.find((x) => x.id === b.mid);
       if (!item) throw new HttpError(404, "Taom topilmadi");
-      if (b.remove) { fs.rmSync(path.join(store.PHOTO_DIR, item.id + ".webp"), { force: true }); store.mutate((st) => { st.menu.find((x) => x.id === item.id).photo = 0; if (st.photoData) delete st.photoData[item.id]; }); return send(res, 200, { ok: true }); }
+      if (b.remove) { fs.rmSync(path.join(store.PHOTO_DIR, item.id + ".webp"), { force: true }); await store.deletePhoto(item.id); store.mutate((st) => { st.menu.find((x) => x.id === item.id).photo = 0; }, { critical: true }); return send(res, 200, { ok: true }); }
       if (!mm) throw new HttpError(400, "Rasm formati notoʻgʻri");
       fs.writeFileSync(path.join(store.PHOTO_DIR, item.id + ".webp"), Buffer.from(mm[2], "base64"));
-      store.mutate((st) => { const x = st.menu.find((y) => y.id === item.id); x.photo = (x.photo || 0) + 1; st.photoData = st.photoData || {}; st.photoData[item.id] = b.data; });
+      await store.savePhoto(item.id, b.data);
+      store.mutate((st) => { const x = st.menu.find((y) => y.id === item.id); x.photo = (x.photo || 0) + 1; }, { critical: true });
       return send(res, 200, { ok: true });
     }
     throw new HttpError(404, "Topilmadi");
@@ -172,8 +170,21 @@ server.listen(PORT, () => {
 });
 telegram.startBot();
 setInterval(() => { try { store.archiveOld(); } catch (e) { console.error(e); } }, 6 * 3600e3);
+
+/* Server uxlab qolmasligi uchun o'zini-o'zi uyg'otib turadi (Render bepul tarifi 15 daqiqa
+   so'rov bo'lmasa to'xtatadi). Tashqi xizmat (cron-job) kerak emas. */
+const SELF = (process.env.KEEPALIVE_URL || process.env.RENDER_EXTERNAL_URL || "").replace(/\/+$/, "");
+if (SELF && process.env.KEEPALIVE !== "0") {
+  const ping = () => fetch(SELF + "/api/health", { signal: AbortSignal.timeout(20000), headers: { "user-agent": "shushu-keepalive" } }).catch((e) => console.error("Keepalive:", e.message));
+  setInterval(ping, 9 * 60000);
+  setTimeout(ping, 60000);
+  console.log("⏰ Uyg‘otgich yoqildi:", SELF);
+}
+
+let stopping = false;
 for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, async () => {
-  store.flush();
-  await Promise.race([bk.flush(), new Promise((r) => setTimeout(r, 8000))]);
+  if (stopping) return; stopping = true;
+  console.log("Server to‘xtatilmoqda — ma’lumotlar saqlanmoqda…");
+  await Promise.race([store.flush(), new Promise((r) => setTimeout(r, 15000))]);
   process.exit(0);
 });

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ChartColumn, BookOpen, Users, QrCode, Settings, Camera, Pencil, Trash2, Plus, Copy, ExternalLink, Printer, RefreshCw, Star, TriangleAlert, CircleCheck, Link2, Unlink, TrendingUp, Receipt, Timer, Armchair } from "lucide-react";
 import { api, useNow, mins, hhmm, num, fmt, cx, sum, avg, sod, billOf, PAY_FULL, PAYS, WD, MON, photoUrl } from "./lib.js";
+import { motion, AnimatePresence } from "framer-motion";
 import { Button, Sheet, Segmented, Logo, Online, LogoutBtn, Badge, DishImg, QR, Field, inputCls, toast, Wordmark } from "./ui.jsx";
 
 const TABS = [["stats", "Koʻrsatkichlar", ChartColumn], ["menu", "Menyu", BookOpen], ["staff", "Xodimlar", Users], ["qr", "QR / NFC", QrCode], ["settings", "Sozlamalar", Settings]];
@@ -11,38 +12,40 @@ export default function Admin(props) {
   const [tab, setTab] = useState(() => (mustChange ? "settings" : "stats"));
   const d = new Date(sod(Date.now()));
   return (
-    <div className="min-h-screen bg-stone-100">
-      <header className="bg-white border-b border-stone-200 sticky top-0 z-30 print:hidden">
-        <div className="max-w-[1280px] mx-auto px-4 h-16 flex items-center gap-3">
-          <Logo size={36} />
+    <div className="min-h-[100dvh] bg-stone-50">
+      <header className="bg-white/90 backdrop-blur-xl sticky top-0 z-30 shadow-[0_1px_0_rgba(9,9,11,.06)] print:hidden">
+        <div className="max-w-[1280px] mx-auto px-4 h-[68px] flex items-center gap-3">
+          <Logo size={40} />
           <div className="leading-tight"><div className="font-bold text-[17px]">{data.settings.name}</div><div className="text-[12.5px] text-stone-500">{["Yakshanba", "Dushanba", "Seshanba", "Chorshanba", "Payshanba", "Juma", "Shanba"][d.getDay()]}, {d.getDate()}-{MON[d.getMonth()]}</div></div>
           <div className="ml-auto flex items-center gap-3"><Online online={online} /><LogoutBtn onClick={logout} /></div>
         </div>
-        <nav className="max-w-[1280px] mx-auto px-2 flex gap-1 overflow-x-auto no-scrollbar">
-          {TABS.map(([k, l, Ic]) => <button key={k} onClick={() => setTab(k)} className={cx("h-11 px-3 flex items-center gap-2 text-[14px] font-semibold border-b-2 whitespace-nowrap", tab === k ? "border-brand text-stone-900" : "border-transparent text-stone-500 hover:text-stone-800")}><Ic size={16} />{l}</button>)}
+        <nav className="max-w-[1280px] mx-auto px-3 pb-2.5 flex gap-1 overflow-x-auto no-scrollbar">
+          {TABS.map(([k, l, Ic]) => <button key={k} onClick={() => setTab(k)} className={cx("relative h-10 px-4 rounded-full flex items-center gap-2 text-[14px] font-semibold whitespace-nowrap transition-colors", tab === k ? "text-white" : "text-stone-500 hover:text-stone-900")}>{tab === k && <motion.span layoutId="admintab" className="absolute inset-0 rounded-full bg-stone-950" transition={{ type: "spring", stiffness: 420, damping: 36 }} />}<span className="relative flex items-center gap-2"><Ic size={16} />{l}</span></button>)}
         </nav>
       </header>
       <main className="max-w-[1280px] mx-auto p-3 sm:p-4">
-        {data.auth?.adminDefault && <div className="mb-3 rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 text-[14px] text-amber-950 flex items-center gap-3 print:hidden"><TriangleAlert size={18} className="shrink-0" /><span className="flex-1">Standart admin paroli ishlatilmoqda. Xavfsizlik uchun uni darhol oʻzgartiring.</span>{tab !== "settings" && <Button size="sm" variant="dark" onClick={() => setTab("settings")}>Oʻzgartirish</Button>}</div>}
-        {data.demo && tab === "stats" && <div className="mb-3 rounded-xl bg-blue-50 border border-blue-200 px-4 py-3 text-[14px] text-blue-950 print:hidden">Hozir namunaviy maʼlumotlar koʻrsatilmoqda. Haqiqiy ishni boshlashdan oldin «Sozlamalar» boʻlimida ularni tozalang.</div>}
-        {tab === "stats" && <Stats {...props} />}
-        {tab === "menu" && <MenuAdmin {...props} />}
-        {tab === "staff" && <StaffAdmin {...props} />}
-        {tab === "qr" && <QrAdmin {...props} />}
-        {tab === "settings" && <SettingsAdmin {...props} />}
+        {data.auth?.adminDefault && <div className="mb-3 rounded-[20px] bg-amber-50 px-4 py-3 text-[14px] text-amber-950 flex items-center gap-3 print:hidden"><TriangleAlert size={18} className="shrink-0" /><span className="flex-1">Standart admin paroli ishlatilmoqda. Xavfsizlik uchun uni darhol oʻzgartiring.</span>{tab !== "settings" && <Button size="sm" variant="dark" onClick={() => setTab("settings")}>Oʻzgartirish</Button>}</div>}
+        {data.demo && tab === "stats" && <div className="mb-3 rounded-[20px] bg-blue-50 px-4 py-3 text-[14px] text-blue-950 print:hidden">Hozir namunaviy maʼlumotlar koʻrsatilmoqda. Haqiqiy ishni boshlashdan oldin «Sozlamalar» boʻlimida ularni tozalang.</div>}
+          <motion.div key={tab} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.24 }}>
+            {tab === "stats" && <Stats {...props} />}
+            {tab === "menu" && <MenuAdmin {...props} />}
+            {tab === "staff" && <StaffAdmin {...props} />}
+            {tab === "qr" && <QrAdmin {...props} />}
+            {tab === "settings" && <SettingsAdmin {...props} />}
+          </motion.div>
       </main>
     </div>
   );
 }
 
 const Card = ({ title, sub, right, children, className = "" }) => (
-  <section className={cx("rounded-xl bg-white border border-stone-200 p-4", className)}>
+  <section className={cx("rounded-[24px] bg-white shadow-soft p-5", className)}>
     {(title || right) && <div className="flex items-start gap-3 mb-3"><div className="flex-1"><h3 className="font-bold text-[15.5px]">{title}</h3>{sub && <p className="text-[13px] text-stone-500">{sub}</p>}</div>{right}</div>}
     {children}
   </section>
 );
 const Kpi = ({ label, value, sub, icon: Ic }) => (
-  <div className="rounded-xl bg-white border border-stone-200 p-4">
+  <div className="rounded-[24px] bg-white shadow-soft p-5">
     <div className="flex items-center gap-2 text-[13px] text-stone-500"><Ic size={15} />{label}</div>
     <div className="text-[24px] font-bold tnum mt-1.5 leading-tight">{value}</div>
     {sub && <div className="text-[12.5px] text-stone-500 mt-0.5">{sub}</div>}
@@ -195,7 +198,7 @@ function PriceInput({ value, onSave }) {
   return <input value={num(Number(String(v).replace(/\D/g, "")) || 0)} onChange={(e) => setV(e.target.value)} onBlur={save} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} inputMode="numeric" className="w-[104px] h-9 rounded-lg border border-stone-300 px-2.5 text-right tnum text-[14px] outline-none focus:border-stone-900" />;
 }
 export function Switch({ on, onChange }) {
-  return <button role="switch" aria-checked={on} onClick={() => onChange(!on)} className={cx("relative w-11 h-6 rounded-full transition-colors shrink-0", on ? "bg-green-600" : "bg-stone-300")}><span className={cx("absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-all", on ? "left-[22px]" : "left-0.5")} /></button>;
+  return <button role="switch" aria-checked={on} onClick={() => onChange(!on)} className={cx("relative w-11 h-6 rounded-full transition-colors shrink-0", on ? "bg-green-500" : "bg-stone-300")}><span className={cx("absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-all duration-300", on ? "left-[22px]" : "left-0.5")} /></button>;
 }
 function DishEdit({ item, data, act, onClose }) {
   const [f, setF] = useState({ name: item.name || "", desc: item.desc || "", price: item.price ?? "", cat: item.cat, station: item.station, t: item.t, w: item.w || "", tag: item.tag || "" });
@@ -234,34 +237,61 @@ function DishEdit({ item, data, act, onClose }) {
 }
 
 /* ==================== Xodimlar va stollar ==================== */
+const fmtPhone = (v) => { const d = String(v || "").replace(/\D/g, ""); const x = d.startsWith("998") ? d.slice(3) : d; if (!x) return ""; return "+998 " + [x.slice(0, 2), x.slice(2, 5), x.slice(5, 7), x.slice(7, 9)].filter(Boolean).join(" "); };
+const phoneInput = (v) => { let d = String(v || "").replace(/\D/g, ""); if (d.startsWith("998")) d = d.slice(3); return d.slice(0, 9); };
+function PhoneField({ value, onChange, className = "" }) {
+  return (
+    <div className={cx("flex items-center rounded-xl border border-stone-300 bg-white focus-within:border-stone-900 focus-within:ring-2 focus-within:ring-stone-900/10 transition", className)}>
+      <span className="pl-3.5 pr-1 text-[15px] text-stone-500 tnum">+998</span>
+      <input value={fmtPhone(value).replace(/^\+998 ?/, "")} onChange={(e) => onChange(phoneInput(e.target.value))} inputMode="tel" placeholder="90 123 45 67" className="flex-1 min-w-0 h-11 bg-transparent pr-3 text-[15px] outline-none tnum" />
+    </div>
+  );
+}
+function TgStatus({ w }) {
+  if (!w.hasPhone) return <span className="text-amber-700">raqam kiritilmagan</span>;
+  if (!w.tg) return <span className="text-stone-500">botda roʻyxatdan oʻtmagan</span>;
+  return w.onShift ? <span className="text-green-700">🟢 ishda</span> : <span className="text-stone-600">bot ulangan · ishda emas</span>;
+}
+
 function StaffAdmin({ data, act }) {
-  const [add, setAdd] = useState({ name: "", pin: "" });
+  const [add, setAdd] = useState({ name: "", pin: "", phone: "" });
   const [edit, setEdit] = useState(null);
-  const [tgQr, setTgQr] = useState(null);
   const [pins, setPins] = useState({ kitchenPin: data.auth?.kitchenPin || "", cashierPin: data.auth?.cashierPin || "" });
   const active = data.staff.filter((w) => w.active);
   const zones = [...new Set(data.tables.map((t) => t.zone))];
+  const botUrl = data.settings.botUrl;
   return (
     <div className="grid gap-3 lg:grid-cols-[1fr_1fr] items-start">
       <div className="space-y-3">
-        <Card title="Ofitsiantlar" sub="Har biri oʻz PIN-kodi bilan kiradi va Telegramga ulanadi">
+        <Card title="Ofitsiantlar" sub="Telefon raqamini kiriting — ofitsiant botda shu raqam bilan roʻyxatdan oʻtadi">
           <div className="divide-y divide-stone-100 -my-1">
             {data.staff.map((w) => (
-              <div key={w.id} className="py-2.5 flex items-center gap-3">
-                <div className="w-9 h-9 rounded-full bg-stone-100 grid place-items-center font-bold text-stone-600">{w.name[0]}</div>
-                <div className="flex-1 min-w-0"><div className="font-semibold text-[14.5px]">{w.name}{!w.active && <span className="text-stone-400 font-normal"> · oʻchirilgan</span>}</div><div className="text-[12.5px] text-stone-500">PIN <span className="tnum font-medium text-stone-700">{w.pin}</span> · {data.tables.filter((t) => t.waiterId === w.id).length} stol · Telegram: {w.tg ? <span className="text-green-700">ulangan</span> : "ulanmagan"}</div></div>
-                {w.tgUrl && w.active && <Button size="xs" variant="soft" onClick={() => setTgQr({ name: w.name, url: w.tgUrl })}>Telegram QR</Button>}
+              <div key={w.id} className="py-3 flex items-center gap-3">
+                <div className="relative w-10 h-10 rounded-full bg-stone-100 grid place-items-center font-bold text-stone-600 shrink-0">{w.name[0]}{w.onShift && <span className="absolute -right-0.5 -bottom-0.5 w-3 h-3 rounded-full bg-green-500 ring-2 ring-white" />}</div>
+                <div className="flex-1 min-w-0">
+                  <div className="font-semibold text-[14.5px]">{w.name}{!w.active && <span className="text-stone-400 font-normal"> · oʻchirilgan</span>}</div>
+                  <div className="text-[12.5px] text-stone-500 tnum">{w.phone ? fmtPhone(w.phone) : "—"} · PIN {w.pin} · {data.tables.filter((t) => t.waiterId === w.id).length} stol</div>
+                  <div className="text-[12.5px]"><TgStatus w={w} /></div>
+                </div>
                 <Switch on={w.active} onChange={(v) => act("staff.update", { id: w.id, patch: { active: v } })} />
-                <button onClick={() => setEdit({ ...w })} className="p-2 rounded-lg hover:bg-stone-100 text-stone-500"><Pencil size={16} /></button>
+                <button onClick={() => setEdit({ ...w, phone: phoneInput(w.phone) })} className="p-2 rounded-full hover:bg-stone-100 text-stone-500" aria-label="Tahrirlash"><Pencil size={16} /></button>
               </div>
             ))}
           </div>
-          <div className="flex gap-2 mt-3 pt-3 border-t border-stone-100">
-            <input value={add.name} onChange={(e) => setAdd({ ...add, name: e.target.value })} placeholder="Ism" className={inputCls + " flex-1"} />
-            <input value={add.pin} onChange={(e) => setAdd({ ...add, pin: e.target.value.replace(/\D/g, "").slice(0, 4) })} placeholder="PIN" inputMode="numeric" className={inputCls + " w-24 text-center tnum"} />
-            <Button onClick={async () => { try { await act("staff.add", add, "Ofitsiant qoʻshildi"); setAdd({ name: "", pin: "" }); } catch (e) {} }}><Plus size={17} /></Button>
+          <div className="grid grid-cols-[1fr_88px] gap-2 mt-3 pt-3 border-t border-stone-100">
+            <input value={add.name} onChange={(e) => setAdd({ ...add, name: e.target.value })} placeholder="Ism" className={inputCls} />
+            <input value={add.pin} onChange={(e) => setAdd({ ...add, pin: e.target.value.replace(/\D/g, "").slice(0, 4) })} placeholder="PIN" inputMode="numeric" className={inputCls + " text-center tnum"} />
+            <PhoneField value={add.phone} onChange={(v) => setAdd({ ...add, phone: v })} />
+            <Button onClick={async () => { try { await act("staff.add", { ...add, phone: "998" + add.phone }, "Ofitsiant qoʻshildi"); setAdd({ name: "", pin: "", phone: "" }); } catch (e) {} }}><Plus size={17} /> Qoʻshish</Button>
           </div>
-          <p className="text-[12.5px] text-stone-500 mt-2">Telegramga ulash: «Telegram QR» ni bosing va ofitsiant oʻz telefoni kamerasi bilan skanerlab, botda «Start» ni bossin. Yoki ofitsiant ilovasidagi «Telegramni ulash» tugmasi.</p>
+          <div className="mt-4 rounded-2xl bg-stone-50 p-4 flex gap-4 items-center">
+            {botUrl && <QR text={botUrl} size={96} className="rounded-lg shrink-0" />}
+            <ol className="text-[13px] text-stone-600 space-y-1 list-decimal pl-4">
+              <li>Ofitsiant QR ni skanerlaydi yoki <b>@{data.settings.botUsername || "bot"}</b> ni ochib <b>Start</b> bosadi.</li>
+              <li><b>«Telefon raqamni yuborish»</b> tugmasini bosadi.</li>
+              <li>Raqam shu yerdagi bilan bir xil boʻlsa — <b>«Roziman»</b> bosadi va ishga tayyor.</li>
+            </ol>
+          </div>
         </Card>
         <Card title="Oshxona va kassa PIN-kodlari">
           <div className="grid grid-cols-2 gap-3">
@@ -291,20 +321,14 @@ function StaffAdmin({ data, act }) {
           );
         })}
       </Card>
-      {tgQr && (
-        <Sheet open onClose={() => setTgQr(null)} side="center" title={`${tgQr.name} — Telegramni ulash`}>
-          <QR text={tgQr.url} size={220} className="mx-auto" />
-          <ol className="list-decimal pl-5 text-[14px] text-stone-700 mt-3 space-y-1"><li>{tgQr.name} telefon kamerasi bilan QR ni skanerlaydi.</li><li>Telegram ochiladi — <b>Start</b> tugmasini bosadi.</li><li>Botdan «Salom, {tgQr.name}!» xabari keladi. Tayyor.</li></ol>
-          <div className="font-mono text-[11.5px] text-stone-500 break-all mt-2 text-center">{tgQr.url}</div>
-        </Sheet>
-      )}
       {edit && (
         <Sheet open onClose={() => setEdit(null)} side="center" title="Ofitsiant"
-          footer={<div className="flex gap-2"><Button variant="danger" onClick={async () => { try { await act("staff.delete", { id: edit.id }, "Oʻchirildi"); setEdit(null); } catch (e) {} }}><Trash2 size={16} /></Button><Button variant="secondary" className="flex-1" onClick={() => setEdit(null)}>Bekor</Button><Button className="flex-1" onClick={async () => { try { await act("staff.update", { id: edit.id, patch: { name: edit.name, pin: edit.pin } }, "Saqlandi"); setEdit(null); } catch (e) {} }}>Saqlash</Button></div>}>
+          footer={<div className="flex gap-2"><Button variant="danger" onClick={async () => { try { await act("staff.delete", { id: edit.id }, "Oʻchirildi"); setEdit(null); } catch (e) {} }}><Trash2 size={16} /></Button><Button variant="secondary" className="flex-1" onClick={() => setEdit(null)}>Bekor</Button><Button className="flex-1" onClick={async () => { try { await act("staff.update", { id: edit.id, patch: { name: edit.name, pin: edit.pin, phone: "998" + edit.phone } }, "Saqlandi"); setEdit(null); } catch (e) {} }}>Saqlash</Button></div>}>
           <div className="space-y-3">
             <Field label="Ism"><input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} className={inputCls} /></Field>
             <Field label="PIN (4 raqam)"><input value={edit.pin} onChange={(e) => setEdit({ ...edit, pin: e.target.value.replace(/\D/g, "").slice(0, 4) })} inputMode="numeric" className={inputCls + " tnum"} /></Field>
-            {edit.tg && <Button variant="secondary" size="sm" onClick={async () => { await act("staff.update", { id: edit.id, patch: { unlinkTg: true } }, "Telegram uzildi"); setEdit(null); }}><Unlink size={15} /> Telegramni uzish</Button>}
+            <Field label="Telefon raqam" hint="Raqam oʻzgarsa, ofitsiant botda qayta roʻyxatdan oʻtadi"><PhoneField value={edit.phone} onChange={(v) => setEdit({ ...edit, phone: v })} /></Field>
+            {edit.tg && <Button variant="secondary" size="sm" onClick={async () => { await act("staff.update", { id: edit.id, patch: { unlinkTg: true } }, "Botdan uzildi"); setEdit(null); }}><Unlink size={15} /> Botdan uzish</Button>}
           </div>
         </Sheet>
       )}
@@ -376,6 +400,7 @@ function SettingsAdmin({ data, act }) {
   const [f, setF] = useState({ name: data.settings.name, svc: data.settings.svc, escalateSec: data.settings.escalateSec || 60 });
   const [pw, setPw] = useState({ old: "", next: "", rep: "" });
   const [wipe, setWipe] = useState(false); const [word, setWord] = useState("");
+  const [owner, setOwner] = useState(() => phoneInput((data.settings.ownerPhones || [])[0] || ""));
   return (
     <div className="grid gap-3 lg:grid-cols-2 items-start">
       <Card title="Restoran">
@@ -401,12 +426,13 @@ function SettingsAdmin({ data, act }) {
           <div className="space-y-3 text-[14px]">
             <div className="flex items-center gap-2"><CircleCheck size={17} className="text-green-600" /> Bot ishlayapti: <b>@{data.settings.botUsername || "…"}</b></div>
             <div>Ulangan ofitsiantlar: <b>{data.staff.filter((w) => w.tg).length} / {data.staff.filter((w) => w.active).length}</b></div>
-            <div>Egasi: {data.settings.ownerLinked ? <b className="text-green-700">ulangan ({data.settings.ownerLinked})</b> : <span className="text-stone-500">ulanmagan</span>}</div>
-            {data.settings.ownerUrl && <div className="flex items-center gap-3 rounded-lg bg-stone-50 p-3"><QR text={data.settings.ownerUrl} size={96} className="shrink-0 rounded" /><div className="text-[13px] text-stone-600">Egasi telefon kamerasi bilan skanerlab, botda <b>Start</b> ni bossin — smena hisobotlari va baholar unga keladi.</div></div>}
-            <div className="flex gap-2 flex-wrap">
-              <Button onClick={async () => { try { const r = await act("tg.owner", {}); if (r.url) window.open(r.url, "_blank"); } catch (e) {} }}><Link2 size={16} /> Shu kompyuterdagi Telegramni ulash</Button>
-              {data.settings.ownerLinked > 0 && <Button variant="secondary" onClick={() => act("tg.owner", { reset: true }, "Egasi uzildi")}>Uzish</Button>}
+            <div className="pt-1">
+              <div className="font-semibold mb-1.5">Egasining telefon raqami</div>
+              <div className="flex gap-2"><PhoneField className="flex-1" value={owner} onChange={setOwner} /><Button variant="dark" onClick={() => act("tg.owner", { phones: owner ? ["998" + owner] : [] }, "Saqlandi")}>Saqlash</Button></div>
+              <p className="text-[12.5px] text-stone-500 mt-1.5">Egasi botda <b>Start</b> → <b>«Telefon raqamni yuborish»</b> ni bossa, smena hisobotlari, baholar va ogohlantirishlar unga keladi.</p>
             </div>
+            <div>Egasi: {data.settings.ownerLinked ? <b className="text-green-700">ulangan ({data.settings.ownerLinked})</b> : <span className="text-stone-500">hali ulanmagan</span>}
+              {data.settings.ownerLinked > 0 && <button className="ml-2 text-[13px] font-semibold text-brand" onClick={() => act("tg.owner", { reset: true }, "Egasi uzildi")}>uzish</button>}</div>
           </div>
         ) : (
           <div className="text-[14px] text-stone-700 space-y-2">
@@ -420,7 +446,8 @@ function SettingsAdmin({ data, act }) {
         )}
       </Card>
       <Card title="Maʼlumotlar">
-        <p className="text-[14px] text-stone-600">Barcha maʼlumotlar server papkasidagi <b>data</b> ichida saqlanadi, har kuni avtomatik zaxira nusxa olinadi.</p>
+        {data.settings.db ? <p className="text-[14px] text-green-800 bg-green-50 rounded-2xl px-4 py-3 flex gap-2"><CircleCheck size={18} className="shrink-0 mt-px" />Maʼlumotlar doimiy bazada saqlanadi — server qayta ishga tushsa ham oʻchmaydi.</p>
+          : <p className="text-[14px] text-amber-900 bg-amber-50 rounded-2xl px-4 py-3">Doimiy baza ulanmagan. Bepul serverda qayta ishga tushganda maʼlumotlar boshlangʻich holatga qaytadi. Ulash: serverda <b>DATABASE_URL</b> (Neon) sozlamasi.</p>}
         {data.demo ? (
           <div className="mt-3"><p className="text-[14px] text-stone-700 mb-2">Hozir namunaviy buyurtmalar, savdolar va baholar bor. Haqiqiy ishni boshlashdan oldin ularni oʻchiring. Menyu, xodimlar, stollar va QR kodlar saqlanib qoladi.</p><Button variant="danger" onClick={() => setWipe(true)}><Trash2 size={16} /> Namunaviy maʼlumotlarni tozalash</Button></div>
         ) : <div className="mt-3"><Button variant="danger" size="sm" onClick={() => setWipe(true)}>Barcha savdo tarixini tozalash</Button></div>}

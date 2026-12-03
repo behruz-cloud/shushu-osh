@@ -1,22 +1,24 @@
 import { get, mutate } from "./store.js";
 import { bus, action, billOf, waiterName, CALL_TYPES, PAYS, live } from "./domain.js";
-import { now, hhmm, fmt, num, sum, avg, sod, esc } from "./util.js";
+import { now, hhmm, fmt, num, sum, avg, sod, esc, normPhone, samePhone, prettyPhone } from "./util.js";
 
 const TOKEN = process.env.BOT_TOKEN || "";
 const BASE = (process.env.TELEGRAM_API || "https://api.telegram.org").replace(/\/+$/, "");
 export const botEnabled = () => !!TOKEN;
+export const botState = { ok: null, lastPoll: null, error: null };
 const msgs = new Map(); // "call:<id>" -> [{chat, id, text}]
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function tg(method, body) {
-  const r = await fetch(`${BASE}/bot${TOKEN}/${method}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body || {}) });
+async function tg(method, body, timeoutMs = 20000) {
+  const r = await fetch(`${BASE}/bot${TOKEN}/${method}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body || {}), signal: AbortSignal.timeout(timeoutMs) });
   const j = await r.json().catch(() => ({}));
   if (!j.ok) throw new Error(`${method}: ${j.description || r.status}`);
   return j.result;
 }
-async function send(chat, text, { buttons, silent, key } = {}) {
+async function send(chat, text, { buttons, silent, key, kb } = {}) {
   try {
-    const res = await tg("sendMessage", { chat_id: chat, text, parse_mode: "HTML", disable_notification: !!silent, reply_markup: buttons ? { inline_keyboard: buttons } : undefined });
+    const reply_markup = buttons ? { inline_keyboard: buttons } : kb === "remove" ? { remove_keyboard: true } : kb ? { keyboard: kb, resize_keyboard: true, is_persistent: true } : undefined;
+    const res = await tg("sendMessage", { chat_id: chat, text, parse_mode: "HTML", disable_notification: !!silent, reply_markup });
     if (key) { const a = msgs.get(key) || []; a.push({ chat, id: res.message_id, text }); msgs.set(key, a); }
     return res;
   } catch (e) { console.error("Telegram:", e.message); }
@@ -26,19 +28,35 @@ async function closeMsgs(key, footer) {
   for (const m of a) { try { await tg("editMessageText", { chat_id: m.chat, message_id: m.id, text: `${m.text}\n\n${footer}`, parse_mode: "HTML" }); } catch (e) { /* xabar o'chirilgan bo'lishi mumkin */ } }
 }
 
-/* Kimga yuboriladi: stolga biriktirilgan ofitsiant. U ulanmagan bo'lsa — barcha ulangan ofitsiantlar */
+/* Kimga yuboriladi:
+   1) stolga biriktirilgan ofitsiant ishda bo'lsa — faqat unga;
+   2) bo'lmasa — ishdagi barcha ofitsiantlarga;
+   3) hech kim «ishni boshlash»ni bosmagan bo'lsa — ro'yxatdan o'tgan hammaga (chaqiruv yo'qolmasin). */
+const linkedStaff = (s) => s.staff.filter((w) => w.active && w.tgChatId && w.consentAt);
 function waiterChats(n, all = false) {
   const s = get(); const t = s.tables.find((x) => x.n === n);
-  const linked = s.staff.filter((w) => w.active && w.tgChatId);
-  const own = linked.find((w) => w.id === t?.waiterId);
+  const linked = linkedStaff(s); const on = linked.filter((w) => w.onShift);
+  const own = on.find((w) => w.id === t?.waiterId);
   if (!all && own) return [own.tgChatId];
-  return linked.map((w) => w.tgChatId);
+  return (on.length ? on : linked).map((w) => w.tgChatId);
 }
+const staffByChat = (s, chat) => s.staff.find((w) => w.active && w.tgChatId === chat && w.consentAt);
+const KB_OFF = [["🟢 Ishni boshlash"], ["📋 Stollarim", "ℹ️ Yordam"]];
+const KB_ON = [["🔴 Ishni tugatish"], ["📋 Stollarim", "ℹ️ Yordam"]];
+const KB_OWNER = [["📊 Bugungi hisobot"]];
+const kbFor = (w) => (w.onShift ? KB_ON : KB_OFF);
+const contactKb = [[{ text: "📱 Telefon raqamni yuborish", request_contact: true }]];
 const ownerChats = () => get().settings.ownerChats || [];
 const zone = (n) => (get().tables.find((t) => t.n === n) || {}).zone || "";
 const head = (n) => `<b>${n}-stol</b> · ${esc(zone(n))}`;
 
 function wire() {
+  bus.on("staff:shift", ({ id, from }) => {
+    if (from !== "web") return;
+    const w = get().staff.find((x) => x.id === id); if (!w?.tgChatId || !w.consentAt) return;
+    send(w.tgChatId, w.onShift ? "🟢 Ish boshlandi (ilovadan). Chaqiruvlar shu yerga keladi." : "🔴 Ish tugadi (ilovadan). Endi chaqiruvlar kelmaydi.", { kb: kbFor(w), silent: true });
+  });
+  bus.on("staff:unlinked", ({ chat }) => send(chat, "Administrator sizni botdan uzdi. Qayta ulanish uchun /start bosing.", { kb: "remove" }));
   bus.on("call:new", ({ id }) => {
     const c = get().calls.find((x) => x.id === id); if (!c) return;
     const icon = { waiter: "🔔", non: "🫓", idish: "🧻", toza: "🧹" }[c.type] || "🔔";
@@ -100,53 +118,132 @@ function reportText(s, r) {
   ].filter((x) => x !== "").join("\n");
 }
 
+const HELP = [
+  "<b>Qanday ishlaydi</b>",
+  "🟢 <b>Ishni boshlash</b> — smenaga chiqqaningizda bosing. Shundan keyin chaqiruvlar, tayyor taomlar va tozalash soʻrovlari keladi.",
+  "🔔 Xabar kelganda <b>«Qabul qildim»</b> tugmasini bosing — mijoz ekranida «ofitsiant kelmoqda» chiqadi.",
+  "⏱ Bir daqiqada javob boʻlmasa, xabar boshqa ofitsiantlarga ham ketadi.",
+  "🔴 <b>Ishni tugatish</b> — smena tugaganda bosing.",
+  "📋 <b>Stollarim</b> — stollaringiz holati.",
+].join("\n");
+
+function todayReport(s) {
+  const from = sod(now()); const sales = s.sales.filter((x) => x.closed >= from);
+  const byPay = {}; sales.forEach((x) => (byPay[x.pay] = (byPay[x.pay] || 0) + x.total));
+  return reportText(s, { from, to: now(), by: "—", total: sum(sales.map((x) => x.total)), checks: sales.length, byPay, discount: sum(sales.map((x) => x.discount || 0)), open: s.tables.filter((t) => t.sid).length });
+}
+function tablesText(s, w) {
+  const st = { free: "boʻsh", busy: "band", cleaning: "tozalash kerak" };
+  const rows = s.tables.filter((t) => t.waiterId === w.id).map((t) => {
+    const calls = s.calls.filter((c) => c.table === t.n && !c.done).length;
+    const total = t.sid ? billOf(s, t.sid).total : 0;
+    return `${t.n}-stol — ${st[t.state]}${total ? ` · ${num(total)}` : ""}${calls ? ` · 🔔${calls}` : ""}`;
+  });
+  return `<b>${esc(w.name)}</b>, stollaringiz:\n${rows.join("\n") || "—"}\n\nHolat: ${w.onShift ? "🟢 ishdasiz" : "⚪️ ishda emassiz"}`;
+}
+function askPhone(chat, name) {
+  return send(chat, [
+    `Assalomu alaykum! Bu <b>${esc(name)}</b> xodimlari uchun bot.`,
+    "",
+    "Roʻyxatdan oʻtish uchun pastdagi <b>«📱 Telefon raqamni yuborish»</b> tugmasini bosing.",
+    "Raqamingiz administrator kiritgan raqam bilan bir xil boʻlsa, sizni tanib olamiz.",
+  ].join("\n"), { kb: contactKb });
+}
+
 async function onUpdate(u) {
   const s = get();
-  if (u.my_chat_member) {
-    const m = u.my_chat_member; const st = m.new_chat_member?.status;
-    if (st === "administrator" && m.chat.type !== "private") send(m.chat.id, `✅ Bot shu yerga qoʻshildi.\nBu chat ID: <code>${m.chat.id}</code>\nZaxira uchun serverdagi <b>BACKUP_CHAT</b> sozlamasiga shu raqamni yozing.`);
-    return;
-  }
-  if (u.message?.text && /^\/id\b/.test(u.message.text.trim())) return send(u.message.chat.id, `Sizning chat ID: <code>${u.message.chat.id}</code>`);
-  if (u.message?.text) {
-    const chat = u.message.chat.id; const text = u.message.text.trim();
-    const [cmd, arg] = text.split(/\s+/);
+  if (u.my_chat_member) return;
+  if (u.message) {
+    const m = u.message; const chat = m.chat.id;
+    if (m.chat.type !== "private") return; // guruhlarda ishlamaymiz
+    const w = staffByChat(s, chat);
+    const owner = (s.settings.ownerChats || []).includes(chat);
+
+    /* Telefon raqam yuborildi */
+    if (m.contact) {
+      if (m.contact.user_id !== m.from?.id) return send(chat, "Faqat <b>oʻzingizning</b> raqamingizni yuboring — pastdagi tugmani bosing.", { kb: contactKb });
+      const phone = normPhone(m.contact.phone_number);
+      const staff = s.staff.find((x) => x.active && samePhone(x.phone, phone));
+      const isOwner = (s.settings.ownerPhones || []).some((p) => samePhone(p, phone));
+      if (!staff && !isOwner) {
+        return send(chat, `❌ <b>${prettyPhone(phone)}</b> raqami roʻyxatda yoʻq.\n\nAdministratorga ayting: admin panel → <b>Xodimlar</b> boʻlimida raqamingizni kiritsin. Keyin qayta yuboring.`, { kb: contactKb });
+      }
+      if (isOwner) {
+        mutate((st) => { st.settings.ownerChats = [...new Set([...(st.settings.ownerChats || []), chat])]; }, { critical: true });
+        await send(chat, `✅ Siz <b>${esc(s.settings.name)}</b> egasi sifatida ulandingiz.\nSmena hisobotlari, mijozlar baholari va muhim ogohlantirishlar shu yerga keladi.`, { kb: staff ? "remove" : KB_OWNER });
+        if (!staff) return;
+      }
+      mutate((st) => { st.pendingReg[chat] = { staffId: staff.id, userId: m.from.id, at: now() }; });
+      await send(chat, "✅ Raqam tasdiqlandi.", { kb: "remove", silent: true });
+      return send(chat, [
+        `<b>${esc(staff.name)}</b>, siz <b>${esc(s.settings.name)}</b>da ofitsiant sifatida roʻyxatdan oʻtyapsiz.`,
+        "",
+        "Rozilik bildirsangiz:",
+        "• mijoz chaqiruvlari, tayyor taomlar va stol tozalash soʻrovlari shu botga keladi;",
+        "• xabarga imkon qadar 1 daqiqa ichida javob berasiz;",
+        "• smenaga chiqqanda «Ishni boshlash», ketayotganda «Ishni tugatish»ni bosasiz.",
+        "",
+        "Rozimisiz?",
+      ].join("\n"), { buttons: [[{ text: "✅ Roziman", callback_data: "reg:yes" }, { text: "Rad etaman", callback_data: "reg:no" }]] });
+    }
+
+    const text = String(m.text || "").trim(); if (!text) return;
+    const cmd = text.split(/\s+/)[0].replace(/@.*/, "");
     if (cmd === "/start") {
-      const w = arg && s.staff.find((x) => x.linkCode === arg);
-      if (w) {
-        mutate((st) => { st.staff.forEach((x) => { if (x.tgChatId === chat && x.id !== w.id) x.tgChatId = null; }); const ww = st.staff.find((x) => x.id === w.id); ww.tgChatId = chat; });
-        const mine = s.tables.filter((t) => t.waiterId === w.id).map((t) => t.n);
-        return send(chat, `Salom, <b>${esc(w.name)}</b>! ✅\nEndi chaqiruvlar, tayyor taomlar va tozalash soʻrovlari shu yerga keladi.\n\nSizning stollaringiz: ${mine.join(", ") || "—"}\n\n/stollar — stollaringiz holati`);
-      }
-      if (arg && arg === s.settings.ownerLinkCode) {
-        mutate((st) => { st.settings.ownerChats = [...new Set([...(st.settings.ownerChats || []), chat])]; });
-        return send(chat, `✅ Siz <b>${esc(s.settings.name)}</b> egasi sifatida ulandingiz.\nSmena hisobotlari va mijozlar baholari shu yerga keladi.\n\n/hisobot — bugungi koʻrsatkichlar`);
-      }
-      return send(chat, `Bu <b>${esc(s.settings.name)}</b> xodimlari uchun bot.\nUlanish uchun ofitsiant ilovasidagi «Telegramni ulash» tugmasini bosing.\n\nSizning chat ID: <code>${chat}</code>`);
+      if (w) return send(chat, `Salom, <b>${esc(w.name)}</b>! Siz roʻyxatdan oʻtgansiz.\nHolat: ${w.onShift ? "🟢 ishdasiz" : "⚪️ ishda emassiz — smenaga chiqqanda «Ishni boshlash»ni bosing"}`, { kb: kbFor(w) });
+      if (owner) return send(chat, `Siz <b>${esc(s.settings.name)}</b> egasi sifatida ulangansiz.`, { kb: KB_OWNER });
+      return askPhone(chat, s.settings.name);
     }
-    if (cmd === "/stollar") {
-      const w = s.staff.find((x) => x.tgChatId === chat);
-      if (!w) return send(chat, "Siz ulanmagansiz.");
-      const st = { free: "boʻsh", busy: "band", cleaning: "tozalash kerak" };
-      const rows = s.tables.filter((t) => t.waiterId === w.id).map((t) => {
-        const calls = s.calls.filter((c) => c.table === t.n && !c.done).length;
-        const total = t.sid ? billOf(s, t.sid).total : 0;
-        return `${t.n}-stol — ${st[t.state]}${total ? ` · ${num(total)}` : ""}${calls ? ` · 🔔${calls}` : ""}`;
-      });
-      return send(chat, `<b>${esc(w.name)}</b>, stollaringiz:\n${rows.join("\n") || "—"}`);
+    if (text === "🟢 Ishni boshlash" || text === "🔴 Ishni tugatish" || cmd === "/ish") {
+      if (!w) return askPhone(chat, s.settings.name);
+      const on = cmd === "/ish" ? !w.onShift : text.startsWith("🟢");
+      mutate((st) => { const x = st.staff.find((y) => y.id === w.id); x.onShift = on; x.shiftAt = now(); }, { critical: true });
+      const mine = s.tables.filter((t) => t.waiterId === w.id).map((t) => t.n);
+      return send(chat, on ? `🟢 <b>Ish boshlandi.</b> Omad!\nStollaringiz: ${mine.join(", ") || "—"}\nChaqiruvlar shu yerga keladi.` : "🔴 <b>Ish tugadi.</b> Rahmat! Endi chaqiruvlar sizga kelmaydi.", { kb: on ? KB_ON : KB_OFF });
     }
-    if (cmd === "/hisobot") {
-      if (!ownerChats().includes(chat)) return send(chat, "Bu buyruq faqat egasi uchun.");
-      const from = sod(now()); const sales = s.sales.filter((x) => x.closed >= from);
-      const byPay = {}; sales.forEach((x) => (byPay[x.pay] = (byPay[x.pay] || 0) + x.total));
-      return send(chat, reportText(s, { from, to: now(), by: "—", total: sum(sales.map((x) => x.total)), checks: sales.length, byPay, discount: sum(sales.map((x) => x.discount || 0)), open: s.tables.filter((t) => t.sid).length }));
+    if (text === "📋 Stollarim" || cmd === "/stollar") {
+      if (!w) return askPhone(chat, s.settings.name);
+      return send(chat, tablesText(s, w), { kb: kbFor(w) });
     }
-    return;
+    if (text === "📊 Bugungi hisobot" || cmd === "/hisobot") {
+      if (!owner) return send(chat, "Bu boʻlim faqat egasi uchun.");
+      return send(chat, todayReport(s), { kb: KB_OWNER });
+    }
+    if (text === "ℹ️ Yordam" || cmd === "/help" || cmd === "/yordam") {
+      if (!w) return askPhone(chat, s.settings.name);
+      return send(chat, HELP, { kb: kbFor(w) });
+    }
+    if (w) return send(chat, "Pastdagi tugmalardan foydalaning.", { kb: kbFor(w) });
+    if (owner) return send(chat, "Pastdagi tugmadan foydalaning.", { kb: KB_OWNER });
+    return askPhone(chat, s.settings.name);
   }
   if (u.callback_query) {
     const q = u.callback_query; const chat = q.message?.chat?.id; const [kind, id] = String(q.data || "").split(":");
-    const w = s.staff.find((x) => x.tgChatId === chat && x.active);
-    if (!w) return tg("answerCallbackQuery", { callback_query_id: q.id, text: "Siz ulanmagansiz", show_alert: true }).catch(() => {});
+    const answer = (text, alert) => tg("answerCallbackQuery", { callback_query_id: q.id, text, show_alert: !!alert }).catch(() => {});
+    if (kind === "reg") {
+      const p = s.pendingReg?.[chat];
+      const edit = (t) => tg("editMessageText", { chat_id: chat, message_id: q.message.message_id, text: t, parse_mode: "HTML" }).catch(() => {});
+      if (!p || now() - p.at > 30 * 60000 || p.userId !== q.from?.id) { answer("Muddati oʻtdi. /start bosing", true); return; }
+      const staff = s.staff.find((x) => x.id === p.staffId && x.active);
+      if (!staff) { answer("Xodim topilmadi", true); return; }
+      if (id === "no") {
+        mutate((st) => { delete st.pendingReg[chat]; });
+        answer("Bekor qilindi"); await edit("Roʻyxatdan oʻtish bekor qilindi. Fikringizni oʻzgartirsangiz, /start bosing.");
+        return;
+      }
+      mutate((st) => {
+        st.staff.forEach((x) => { if (x.tgChatId === chat && x.id !== staff.id) { x.tgChatId = null; x.consentAt = null; x.onShift = false; } });
+        const x = st.staff.find((y) => y.id === staff.id);
+        x.tgChatId = chat; x.tgUserId = q.from.id; x.consentAt = now(); x.onShift = false;
+        delete st.pendingReg[chat];
+      }, { critical: true });
+      answer("Roʻyxatdan oʻtdingiz");
+      await edit(`✅ <b>${esc(staff.name)}</b>, siz roziligingizni bildirdingiz va roʻyxatdan oʻtdingiz.`);
+      const mine = s.tables.filter((t) => t.waiterId === staff.id).map((t) => t.n);
+      return send(chat, `Stollaringiz: ${mine.join(", ") || "—"}\n\nSmenaga chiqqaningizda <b>«🟢 Ishni boshlash»</b>ni bosing — shundan keyin chaqiruvlar keladi.`, { kb: KB_OFF });
+    }
+    const w = staffByChat(s, chat);
+    if (!w) return answer("Siz roʻyxatdan oʻtmagansiz. /start bosing", true);
     const user = { role: "waiter", name: w.name, staffId: w.id };
     let text = "Bajarildi";
     try {
@@ -154,7 +251,7 @@ async function onUpdate(u) {
       else if (kind === "srv") { const r = action("order.served", { id }, user); if (r?.already) text = "Allaqachon yetkazilgan"; }
       else if (kind === "cln") { const r = action("table.cleaned", { n: Number(id) }, user); if (r?.already) text = "Stol allaqachon tozalangan"; }
     } catch (e) { text = e.message; }
-    tg("answerCallbackQuery", { callback_query_id: q.id, text }).catch(() => {});
+    answer(text);
   }
 }
 
@@ -182,10 +279,16 @@ export async function startBot() {
         const me = await tg("getMe");
         if (get().settings.botUsername !== me.username) mutate((s) => { s.settings.botUsername = me.username; });
         await tg("deleteWebhook", { drop_pending_updates: false }).catch(() => {});
+        await tg("setMyCommands", { commands: [{ command: "start", description: "Boshlash / roʻyxatdan oʻtish" }, { command: "ish", description: "Ishni boshlash yoki tugatish" }, { command: "stollar", description: "Stollarim" }, { command: "yordam", description: "Yordam" }] }).catch(() => {});
         if (offset === 0) { console.log(`🤖 Telegram bot ishga tushdi: @${me.username}`); offset = 1; }
       }
-      const ups = await tg("getUpdates", { offset: offset > 1 ? offset : undefined, timeout: 25, allowed_updates: ["message", "callback_query", "my_chat_member"] });
+      const ups = await tg("getUpdates", { offset: offset > 1 ? offset : undefined, timeout: 25, allowed_updates: ["message", "callback_query"] }, 40000);
+      botState.lastPoll = now(); botState.ok = true; botState.error = null;
       for (const u of ups) { offset = u.update_id + 1; await onUpdate(u).catch((e) => console.error("Telegram update:", e.message)); }
-    } catch (e) { console.error("Telegram ulanish xatosi:", e.message); await sleep(5000); }
+    } catch (e) {
+      botState.ok = false; botState.error = e.message;
+      // 409 — yangi versiya ishga tushayotganda eski nusxa bilan to'qnashuv; biroz kutamiz
+      console.error("Telegram ulanish xatosi:", e.message); await sleep(/409|Conflict/.test(e.message) ? 10000 : 4000);
+    }
   }
 }

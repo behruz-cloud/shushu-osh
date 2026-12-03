@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { EventEmitter } from "node:events";
-import { get, mutate } from "./store.js";
-import { now, uid, sum, avg, sod, code, digits, HttpError, hashPassword, checkPassword, stableCode } from "./util.js";
+import { get, mutate, dbInfo } from "./store.js";
+import { now, uid, sum, avg, sod, code, digits, HttpError, hashPassword, checkPassword, normPhone, samePhone } from "./util.js";
 import { cleanSel, unitPrice, selLabels, defSel } from "./seed.js";
 
 export const bus = new EventEmitter();
@@ -178,8 +178,12 @@ const A = {
   "table.take": ["waiter", (s, p, u) => { const t = tableBy(s, p.n); if (u.staffId) t.waiterId = u.staffId; }],
   "tg.link": ["waiter", (s, p, u) => {
     const w = s.staff.find((x) => x.id === u.staffId); if (!w) throw new HttpError(400, "Faqat ofitsiant uchun");
-    if (!w.linkCode) w.linkCode = stableCode("staff-" + w.id, 8);
-    return { url: s.settings.botUsername ? `https://t.me/${s.settings.botUsername}?start=${w.linkCode}` : null, linked: !!w.tgChatId };
+    return { url: s.settings.botUsername ? `https://t.me/${s.settings.botUsername}?start=ulanish` : null, linked: !!(w.tgChatId && w.consentAt), phone: !!w.phone };
+  }],
+  "shift.set": ["waiter", (s, p, u) => {
+    const w = s.staff.find((x) => x.id === u.staffId); if (!w) throw new HttpError(400, "Faqat ofitsiant uchun");
+    w.onShift = !!p.on; w.shiftAt = now(); emit("staff:shift", { id: w.id, from: "web" });
+    return { onShift: w.onShift };
   }],
 
   /* Kassa */
@@ -251,16 +255,24 @@ const A = {
     if (q.publicUrl != null) { const v = String(q.publicUrl).trim().replace(/\/+$/, ""); if (v && !/^https?:\/\/[^\s/]+(\/[^\s]*)?$/i.test(v)) throw new HttpError(400, "Manzil https:// bilan boshlanishi kerak"); s.settings.publicUrl = v; }
   }],
   "staff.add": ["admin", (s, p) => {
-    const name = String(p.name || "").trim().slice(0, 30); const pin = String(p.pin || "");
+    const name = String(p.name || "").trim().slice(0, 30); const pin = String(p.pin || ""); const phone = normPhone(p.phone);
     if (!name) throw new HttpError(400, "Ismni kiriting"); if (!/^\d{4}$/.test(pin)) throw new HttpError(400, "PIN 4 ta raqam"); if (pinTaken(s, pin)) throw new HttpError(409, "Bu PIN band");
-    const id = "w" + code(5); const w = { id, name, pin, tgChatId: null, linkCode: stableCode("staff-" + id, 8), active: true }; s.staff.push(w); return { id: w.id };
+    if (!phone || phone.length !== 12) throw new HttpError(400, "Telefon raqamni toʻliq kiriting: +998 XX XXX XX XX");
+    if (s.staff.some((w) => samePhone(w.phone, phone))) throw new HttpError(409, "Bu raqam boshqa xodimga biriktirilgan");
+    const id = "w" + code(5); const w = { id, name, pin, phone, tgChatId: null, tgUserId: null, consentAt: null, onShift: false, active: true }; s.staff.push(w); return { id: w.id };
   }],
   "staff.update": ["admin", (s, p) => {
     const w = s.staff.find((x) => x.id === p.id); if (!w) throw new HttpError(404, "Xodim topilmadi"); const q = p.patch || {};
     if (q.name != null) { const v = String(q.name).trim().slice(0, 30); if (v) w.name = v; }
     if (q.pin != null) { const pin = String(q.pin); if (!/^\d{4}$/.test(pin)) throw new HttpError(400, "PIN 4 ta raqam"); if (pinTaken(s, pin, w.id)) throw new HttpError(409, "Bu PIN band"); w.pin = pin; for (const k in s.tokens) if (s.tokens[k].staffId === w.id) delete s.tokens[k]; }
-    if (q.active != null) { w.active = !!q.active; if (!w.active) for (const k in s.tokens) if (s.tokens[k].staffId === w.id) delete s.tokens[k]; }
-    if (q.unlinkTg) { w.tgChatId = null; w.linkCode = stableCode("staff-" + w.id, 8); }
+    if (q.phone != null) {
+      const phone = normPhone(q.phone);
+      if (!phone || phone.length !== 12) throw new HttpError(400, "Telefon raqamni toʻliq kiriting: +998 XX XXX XX XX");
+      if (s.staff.some((x) => x.id !== w.id && samePhone(x.phone, phone))) throw new HttpError(409, "Bu raqam boshqa xodimga biriktirilgan");
+      if (!samePhone(w.phone, phone)) { w.phone = phone; w.tgChatId = null; w.tgUserId = null; w.consentAt = null; w.onShift = false; }
+    }
+    if (q.active != null) { w.active = !!q.active; if (!w.active) { w.onShift = false; for (const k in s.tokens) if (s.tokens[k].staffId === w.id) delete s.tokens[k]; } }
+    if (q.unlinkTg) { const chat = w.tgChatId; w.tgChatId = null; w.tgUserId = null; w.consentAt = null; w.onShift = false; if (chat) emit("staff:unlinked", { chat }); }
   }],
   "staff.delete": ["admin", (s, p) => {
     const others = s.staff.filter((x) => x.id !== p.id && x.active); if (!others.length) throw new HttpError(400, "Kamida bitta ofitsiant qolishi kerak");
@@ -283,7 +295,16 @@ const A = {
   }],
   "table.regen": ["admin", (s, p) => { const ts = p.n === "all" ? s.tables : [tableBy(s, p.n)]; ts.forEach((t) => (t.code = code(6))); }],
   "table.zone": ["admin", (s, p) => { const t = tableBy(s, p.n); const z = String(p.zone || "").trim().slice(0, 30); if (z) t.zone = z; }],
-  "tg.owner": ["admin", (s, p) => { if (p.reset) { s.settings.ownerChats = []; s.settings.ownerLinkCode = code(8); } return { url: s.settings.botUsername ? `https://t.me/${s.settings.botUsername}?start=${s.settings.ownerLinkCode}` : null }; }],
+  "tg.owner": ["admin", (s, p) => {
+    if (p.phones != null) {
+      const list = [...new Set((Array.isArray(p.phones) ? p.phones : String(p.phones).split(/[,;\n]/)).map(normPhone).filter(Boolean))];
+      if (list.some((x) => x.length !== 12)) throw new HttpError(400, "Raqamni toʻliq kiriting: +998 XX XXX XX XX");
+      if (list.length > 5) throw new HttpError(400, "Koʻpi bilan 5 ta raqam");
+      s.settings.ownerPhones = list;
+    }
+    if (p.reset) s.settings.ownerChats = [];
+    return { url: s.settings.botUsername ? `https://t.me/${s.settings.botUsername}?start=ulanish` : null };
+  }],
   "data.wipe": ["admin", (s) => {
     Object.assign(s, { sessions: {}, orders: [], calls: [], sales: [], days: [], reviews: [], shifts: [], stats: [], outLog: [], cancelLog: [], recentKeys: {}, seq: 0, saleSeq: 0, shiftStart: now(), demo: false });
     s.funnel = { day: sod(now()), scan: 0, cart: 0, sent: 0, paid: 0 };
@@ -293,11 +314,13 @@ const A = {
   }],
 };
 
+/* Bu amallar darhol bazaga yoziladi (pul, sozlama, xodimlar) */
+const CRITICAL = new Set(["bill.close", "shift.close", "table.assign", "table.take", "shift.set", "osh.batch"]);
 export function action(type, payload, user) {
   const a = A[type];
   if (!a) throw new HttpError(400, "Nomaʼlum amal");
   if (!ROLE_OK[user.role]?.includes(a[0])) throw new HttpError(403, "Bu amal uchun ruxsat yoʻq");
-  return mutate((s) => a[1](s, payload || {}, user)) || { ok: true };
+  return mutate((s) => a[1](s, payload || {}, user), { critical: a[0] === "admin" || CRITICAL.has(type) }) || { ok: true };
 }
 
 /* ------------------------- Kirish ------------------------- */
@@ -321,7 +344,7 @@ export function login({ role, secret }, ip) {
   mutate((st) => {
     st.tokens[token] = { ...user, exp: now() + 18 * 3600e3 };
     for (const k in st.tokens) if (st.tokens[k].exp < now()) delete st.tokens[k];
-  });
+  }, { critical: true });
   return { token, ...user, mustChange: role === "admin" && !!s.auth.adminDefault };
 }
 export function userByToken(token) {
@@ -329,7 +352,7 @@ export function userByToken(token) {
   if (!t || t.exp < now()) return null;
   return { ...t, token };
 }
-export function logout(token) { mutate((s) => { delete s.tokens[token]; }); }
+export function logout(token) { mutate((s) => { delete s.tokens[token]; }, { critical: true }); }
 
 /* ------------------------- Koʻrinishlar ------------------------- */
 const pubMenu = (s) => s.menu.map((m) => ({ id: m.id, cat: m.cat, name: m.name, desc: m.desc, price: m.price, t: m.t, w: m.w, tag: m.tag, opts: m.opts, photo: m.photo, on: m.on }));
@@ -359,9 +382,9 @@ export function staffView(user, botOn) {
   const d0 = sod(now());
   const out = {
     me: { role: user.role, name: user.name, staffId: user.staffId || null },
-    settings: { name: s.settings.name, svc: s.settings.svc, publicUrl: s.settings.publicUrl, botUsername: s.settings.botUsername, escalateSec: s.settings.escalateSec, botOn, ownerLinked: (s.settings.ownerChats || []).length, ownerUrl: isAdmin && s.settings.botUsername ? `https://t.me/${s.settings.botUsername}?start=${s.settings.ownerLinkCode}` : undefined },
+    settings: { name: s.settings.name, svc: s.settings.svc, publicUrl: s.settings.publicUrl, botUsername: s.settings.botUsername, escalateSec: s.settings.escalateSec, botOn, ownerLinked: (s.settings.ownerChats || []).length, ownerPhones: isAdmin ? s.settings.ownerPhones || [] : undefined, botUrl: s.settings.botUsername ? `https://t.me/${s.settings.botUsername}?start=ulanish` : null, db: isAdmin ? !!(dbInfo.on && dbInfo.ok) : undefined },
     tables: s.tables.map((t) => ({ n: t.n, zone: t.zone, waiterId: t.waiterId, state: t.state, sid: t.sid, cleanSince: t.cleanSince, code: isAdmin ? t.code : undefined })),
-    staff: s.staff.map((w) => ({ id: w.id, name: w.name, active: w.active, tg: !!w.tgChatId, pin: isAdmin ? w.pin : undefined, tgUrl: isAdmin && s.settings.botUsername && w.linkCode ? `https://t.me/${s.settings.botUsername}?start=${w.linkCode}` : undefined })),
+    staff: s.staff.map((w) => ({ id: w.id, name: w.name, active: w.active, tg: !!(w.tgChatId && w.consentAt), onShift: !!w.onShift, hasPhone: !!w.phone, phone: isAdmin || w.id === user.staffId ? w.phone : undefined, pin: isAdmin ? w.pin : undefined, consentAt: isAdmin ? w.consentAt : undefined })),
     cats: s.cats, menu: s.menu, osh: s.osh, // photoData ataylab yuborilmaydi
     sessions: Object.fromEntries(Object.entries(s.sessions).filter(([, v]) => !v.closedAt || now() - v.closedAt < 3 * 3600e3)),
     orders: s.orders, calls: s.calls.filter((c) => !c.done || now() - c.done < 3600e3),

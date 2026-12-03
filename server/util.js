@@ -50,3 +50,13 @@ export function checkPassword(pw, rec) {
   return want.length === h.length && crypto.timingSafeEqual(h, want);
 }
 export const esc = (s) => String(s ?? "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+
+/* Telefon raqamni yagona ko'rinishga keltirish: 998XXXXXXXXX (bo'lmasa — "") */
+export function normPhone(v) {
+  const d = String(v || "").replace(/\D/g, "");
+  if (d.length === 9) return "998" + d;
+  if (d.length === 12 && d.startsWith("998")) return d;
+  return d.length >= 9 ? d : "";
+}
+export const samePhone = (a, b) => { const x = normPhone(a), y = normPhone(b); return !!x && !!y && x.slice(-9) === y.slice(-9); };
+export const prettyPhone = (v) => { const d = normPhone(v); return d.length === 12 ? `+${d.slice(0, 3)} ${d.slice(3, 5)} ${d.slice(5, 8)} ${d.slice(8, 10)} ${d.slice(10)}` : d ? "+" + d : ""; };

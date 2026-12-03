@@ -1,6 +1,6 @@
 # Shu Shu Osh — restoranni boshqarish tizimi
 
-
+> **Bepul serverga joylash: `JOYLASH.md` faylini oching.**
 
 Stoldagi QR kod yoki NFC orqali buyurtma qabul qiladi. Oshxona, ofitsiantlar, kassa va admin bitta tizimda ishlaydi, hamma qurilma jonli bog‘langan.
 
@@ -62,19 +62,29 @@ Ofitsiant telefoni cho‘ntakda, ekrani o‘chiq bo‘lsa ham mijoz chaqirganini
 
 Tugmani bossangiz, tizimda ham bajariladi: ofitsiant ilovasi, oshxona va kassada darhol ko‘rinadi.
 
-**Ulash:**
-1. Telegramda **@BotFather** ga yozing → `/newbot` → nom bering (masalan *Shu Shu Osh xodimlar*) → bot username (`shushuosh_staff_bot`).
-2. BotFather bergan tokenni shu papkadagi `.env` fayliga yozing (`.env.example` dan nusxa oling):
-   ```
-   BOT_TOKEN=1234567890:AA....
-   ```
-3. Serverni qayta ishga tushiring. Terminalda `🤖 Telegram bot ishga tushdi` chiqadi.
-4. Har bir ofitsiant o‘z ilovasida (`/ofitsiant`) **«Telegramni ulash»** tugmasini bosadi → Telegram ochiladi → **Start**.
-5. Egasi: **Admin → Sozlamalar → Egasi sifatida ulash**.
+**Ulash (telefon raqam orqali):**
+1. **Admin → Xodimlar**: har bir ofitsiantning ismi, PIN-kodi va **telefon raqamini** kiriting.
+2. Ofitsiant botni ochadi (Admin sahifasidagi QR yoki `@bot_username`) → **Start**.
+3. Bot **«📱 Telefon raqamni yuborish»** tugmasini chiqaradi. Ofitsiant bosadi — Telegram uning **o‘z** raqamini yuboradi (boshqa odamning raqamini yuborib bo‘lmaydi).
+4. Raqam admin kiritgan raqam bilan bir xil bo‘lsa, bot qoidalarni ko‘rsatadi → **«✅ Roziman»**.
+5. Smenaga chiqqanda **«🟢 Ishni boshlash»**, ketayotganda **«🔴 Ishni tugatish»** (yoki ilovadagi «Ishdaman» tugmasi). Chaqiruvlar faqat ishdagi ofitsiantlarga boradi; hech kim ishda bo‘lmasa — ro‘yxatdan o‘tgan hammaga (chaqiruv yo‘qolmaydi).
+6. Egasi: **Admin → Sozlamalar → Telegram bot → Egasining telefon raqami** → egasi botda Start → raqam yuborish.
+
+Token: @BotFather → `/newbot` → tokenni `.env` (yoki Render’da `BOT_TOKEN`) ga yozing.
 
 💡 Maslahat: ofitsiant telefonida shu bot chatiga alohida baland ovoz qo‘ying (Telegram → chat → Bildirishnomalar → Ovoz) va bot chatini ovozsiz rejimga qo‘ymasin.
 
-## 4. Doimiy ishlatish (haqiqiy restoran uchun)
+## 4. Bepul serverda doimiy ishlatish (Render + Neon)
+
+- **Server uxlamaydi:** dastur Render’da o‘zini har 9 daqiqada o‘zi uyg‘otib turadi — cron-job yoki boshqa xizmat kerak emas.
+- **Ma’lumotlar o‘chmaydi:** `DATABASE_URL` berilsa, hamma narsa (xodimlar, Telegram ulanishlari, narxlar, parol, savdo) PostgreSQL bazada saqlanadi. Bepul variant — **Neon** (neon.com, kartasiz):
+  1. neon.com → GitHub bilan kirish → **Create project** (region: Frankfurt).
+  2. **Connect** → connection string’ni nusxalang (`postgresql://...neon.tech/neondb?sslmode=require`).
+  3. Render → servis → **Environment** → `DATABASE_URL` = shu qator → **Save** (server qayta ishga tushadi).
+  4. `/api/health` da `"db":"ok"` chiqsa — tayyor.
+- Muhim o‘zgarishlar (to‘lov, sozlama, xodim) 2 soniyada, qolganlari 10 daqiqada bir bazaga yoziladi; server to‘xtayotganda hammasi darhol saqlanadi. Shunda bepul baza limitidan oshmaydi.
+
+## 5. O‘z serveringizda (VPS) ishlatish
 
 Tavsiya etiladi: **internetdagi server + o‘z domeni**. Shunda mijoz mobil interneti bilan ham, restoran interneti uzilganda ham ishlaydi.
 
@@ -110,7 +120,7 @@ Tavsiya etiladi: **internetdagi server + o‘z domeni**. Shunda mijoz mobil inte
    `sudo systemctl reload caddy` — sertifikat avtomatik olinadi.
 6. **Admin → QR / NFC → Sayt manzili**: `https://shushuosh.uz` → QR kodlarni chop eting, NFC stikerlarni yozing.
 
-## 5. Ishni boshlash tartibi
+## 6. Ishni boshlash tartibi
 
 1. **Admin → Sozlamalar**: admin parolini o‘zgartiring.
 2. **Admin → Xodimlar**: haqiqiy ofitsiantlarni qo‘shing, PIN bering, oshxona va kassa PIN-kodlarini o‘zgartiring. Stollarni ofitsiantlarga biriktiring.
@@ -118,7 +128,7 @@ Tavsiya etiladi: **internetdagi server + o‘z domeni**. Shunda mijoz mobil inte
 4. **Admin → Sozlamalar → Namunaviy ma’lumotlarni tozalash** — demo buyurtma va savdolar o‘chadi, `/demo` sahifasi yopiladi.
 5. **Admin → QR / NFC → Hammasini chop etish** — stollarga qo‘yiladigan tablichkalar.
 
-## 6. Mijoz yo‘li
+## 7. Mijoz yo‘li
 
 1. Telefonni NFC’ga tekkizadi yoki QR’ni skanerlaydi → menyu shu stol raqami bilan ochiladi (boshqa stol nomidan buyurtma berib bo‘lmaydi — har stolning maxfiy kodi bor).
 2. Taom tanlaydi (qo‘shimchalar, izoh), «Buyurtma berish» → stol raqamini tasdiqlaydi.
@@ -128,7 +138,7 @@ Tavsiya etiladi: **internetdagi server + o‘z domeni**. Shunda mijoz mobil inte
 6. Kassaga borib stol raqamini aytadi (kassir 4 xonali kod bilan tekshiradi) → kassir to‘lovni qabul qiladi.
 7. Mijoz telefonida «To‘lov qabul qilindi» chiqadi va xizmatni baholaydi. Stol «tozalash kerak» holatiga o‘tadi, ofitsiantga xabar boradi.
 
-## 7. Dasturchi uchun
+## 8. Dasturchi uchun
 
 ```
 server/            Node.js server (tashqi kutubxonasiz)

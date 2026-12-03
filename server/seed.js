@@ -74,14 +74,14 @@ export function baseState() {
     opts: r[9].map((k) => JSON.parse(JSON.stringify(O[k]))), pop: r[10], photo: r[11] ? 1 : 0, on: true,
   }));
   const staff = [
-    { id: "w1", name: "Sardor", pin: "2222", tgChatId: null, linkCode: stableCode("staff-w1", 8), active: true },
-    { id: "w2", name: "Dilshod", pin: "3333", tgChatId: null, linkCode: stableCode("staff-w2", 8), active: true },
+    { id: "w1", name: "Sardor", pin: "2222", phone: "", tgChatId: null, tgUserId: null, consentAt: null, onShift: false, active: true },
+    { id: "w2", name: "Dilshod", pin: "3333", phone: "", tgChatId: null, tgUserId: null, consentAt: null, onShift: false, active: true },
   ];
   const tables = [];
   ZONES.forEach((z, zi) => z.tables.forEach((n) => tables.push({ n, zone: z.name, waiterId: zi < 2 ? "w1" : "w2", code: stableCode("table-" + n, 6), state: "free", sid: null, cleanSince: null, lastSid: null })));
   return {
     v: 1,
-    settings: { name: "Shu Shu Osh", svc: 10, publicUrl: "", botUsername: "", ownerChats: [], ownerLinkCode: stableCode("owner", 8), escalateSec: 60 },
+    settings: { name: "Shu Shu Osh", svc: 10, publicUrl: "", botUsername: "", ownerChats: [], ownerPhones: [], escalateSec: 60 },
     auth: { admin: hashPassword("shushu2026"), adminDefault: true, kitchenPin: "1111", cashierPin: "4444" },
     tokens: {},
     staff, tables, zones: ZONES.map((z) => z.name), cats: CATS, menu,
@@ -158,5 +158,21 @@ export function seedDemo(s) {
   s.shiftStart = Math.min(d0 + 3 * 3600e3, ...s.sales.map((x) => x.closed));
   s.saleSeq = s.sales.length;
   s.demo = true;
+  return s;
+}
+
+/* Eski holatni yangi maydonlarga moslash (bazadan tiklanganda ham ishlaydi) */
+export function migrate(s) {
+  s.settings.ownerPhones = s.settings.ownerPhones || [];
+  s.settings.ownerChats = s.settings.ownerChats || [];
+  delete s.settings.ownerLinkCode;
+  s.pendingReg = s.pendingReg || {};
+  s.staff.forEach((w) => {
+    if (w.phone == null) w.phone = "";
+    if (w.onShift == null) w.onShift = false;
+    if (w.consentAt === undefined) w.consentAt = w.tgChatId ? Date.now() : null;
+    if (w.tgUserId === undefined) w.tgUserId = null;
+    delete w.linkCode;
+  });
   return s;
 }

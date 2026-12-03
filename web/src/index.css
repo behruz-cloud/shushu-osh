@@ -3,7 +3,12 @@
 @tailwind utilities;
 
 html { -webkit-text-size-adjust: 100%; }
-body { @apply bg-white text-stone-900 antialiased; -webkit-tap-highlight-color: transparent; }
+body { @apply bg-white text-stone-950 antialiased; -webkit-tap-highlight-color: transparent; letter-spacing: -0.006em; }
+button { touch-action: manipulation; }
+.press { transition: transform .18s cubic-bezier(.22,1,.36,1); }
+.press:active { transform: scale(.97); }
+.img-soft { background: radial-gradient(120% 90% at 50% 40%, #fafafa 0%, #f1f1f3 70%); }
+.skeleton { background: linear-gradient(90deg,#f4f4f5 0%,#ececee 50%,#f4f4f5 100%); background-size: 200% 100%; animation: run 1.3s linear infinite; }
 .tnum { font-variant-numeric: tabular-nums; }
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
