@@ -90,7 +90,7 @@ async function handle(req, res) {
   if (p.startsWith("/api/")) {
     const M = req.method;
     let m;
-    if (p === "/api/health") return send(res, 200, { ok: true, bot: telegram.botEnabled(), botOk: telegram.botState.ok, db: store.dbInfo.on ? (store.dbInfo.ok ? "ok" : "xato") : "yoq", uptime: Math.round(process.uptime()) });
+    if (p === "/api/health") return send(res, 200, { ok: true, bot: telegram.botEnabled(), botOk: telegram.botState.ok, botError: telegram.botState.ok ? undefined : String(telegram.botState.error || "").replace(/bot[0-9]+:[A-Za-z0-9_-]+/g, "bot***").slice(0, 120), db: store.dbInfo.on ? (store.dbInfo.ok ? "ok" : "xato") : "yoq", uptime: Math.round(process.uptime()) });
     if (p === "/api/menu" && M === "GET") return send(res, 200, domain.publicMenu());
     if (p === "/api/demo" && M === "GET") {
       const st = store.get();
