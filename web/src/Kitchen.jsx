@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence, LayoutGroup } from "framer-motion";
 import { Flame, HandPlatter, Check, Undo2, VolumeX, Maximize, Search, StickyNote, Package, Minus, Plus, X, SlidersHorizontal, ChefHat } from "lucide-react";
 import { useNow, dur, hhmm, cx, live, chime, unlockAudio, useAudioReady, useWakeLock } from "./lib.js";
-import { Button, Sheet, Segmented, Logo, Online, LogoutBtn, Badge, IconBtn, SOFT } from "./ui.jsx";
+import { LangSwitch, Button, Sheet, Segmented, Logo, Online, LogoutBtn, Badge, IconBtn, SOFT } from "./ui.jsx";
 
 const STATION = { oshxona: "Oshxona", mangal: "Mangal", bar: "Bar" };
 const COLS = [["new", "Yangi", "bg-brand"], ["cooking", "Tayyorlanmoqda", "bg-amber-400"], ["ready", "Tayyor", "bg-green-500"]];
@@ -44,6 +44,7 @@ export default function Kitchen({ data, act, logout, online }) {
             {stopped > 0 && <span className="text-[12px] font-semibold text-brand">· stop {stopped}</span>}
             <SlidersHorizontal size={16} className="text-stone-500" />
           </button>
+          <LangSwitch size="sm" />
           {!sound && <Button size="sm" variant="warning" onClick={unlockAudio}><VolumeX size={16} /> Ovoz</Button>}
           <IconBtn className="hidden md:grid" onClick={() => { try { const p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); p?.catch?.(() => {}); } catch (e) {} }} title="Toʻliq ekran"><Maximize size={18} /></IconBtn>
           <LogoutBtn onClick={logout} />

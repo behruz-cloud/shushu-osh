@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Bell, HandPlatter, Sparkles, Receipt, TriangleAlert, Clock, Plus, Send, Search, Volume2, VolumeX, ChevronRight, UserCheck, Hourglass, Utensils, Coffee } from "lucide-react";
 import { useNow, mins, hhmm, num, fmt, cx, sum, live, billOf, defSel, chime, unlockAudio, useAudioReady, useWakeLock, PAY_FULL } from "./lib.js";
-import { Button, Sheet, Segmented, Logo, Online, LogoutBtn, Badge, Stepper, toast, Appear, SPRING, SOFT } from "./ui.jsx";
+import { LangSwitch, Button, Sheet, Segmented, Logo, Online, LogoutBtn, Badge, Stepper, toast, Appear, SPRING, SOFT } from "./ui.jsx";
 
 const CALL = { waiter: "Ofitsiantni chaqiryapti", non: "Qoʻshimcha non soʻradi", idish: "Salfetka yoki idish soʻradi", toza: "Stolni tozalashni soʻradi" };
 const TELEGRAM_SVG = <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M21.9 4.6 18.8 19.3c-.2 1-.8 1.3-1.7.8l-4.6-3.4-2.2 2.1c-.3.3-.5.5-1 .5l.3-4.7 8.6-7.8c.4-.3-.1-.5-.6-.2L6.9 13.3 2.4 11.9c-1-.3-1-1 .2-1.5L20.6 3.4c.8-.3 1.6.2 1.3 1.2z" /></svg>;
@@ -61,6 +61,7 @@ export default function Waiter({ data, act, me, logout, online }) {
         <div className="max-w-[900px] mx-auto px-4 h-[68px] flex items-center gap-3">
           <div className="w-11 h-11 rounded-full bg-stone-950 text-white grid place-items-center font-bold text-[17px] shrink-0">{me.name[0]}</div>
           <div className="leading-tight flex-1 min-w-0"><div className="font-bold text-[17px] truncate">{me.name}</div><Online online={online} /></div>
+          <LangSwitch size="sm" className="hidden sm:inline-flex" />
           {meStaff && <ShiftToggle on={!!meStaff.onShift} onChange={setShift} />}
           <LogoutBtn onClick={logout} />
         </div>
@@ -102,6 +103,7 @@ export default function Waiter({ data, act, me, logout, online }) {
             </motion.div>
           )}
       </main>
+      <div className="sm:hidden flex justify-center pt-8"><LangSwitch size="sm" /></div>
       {sel && <TableSheet n={sel} data={data} act={act} me={me} T0={T0} onClose={() => setSel(null)} />}
     </div>
   );

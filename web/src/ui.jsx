@@ -3,6 +3,7 @@ import { motion, AnimatePresence, useDragControls } from "framer-motion";
 import { X, Minus, Plus, Trash2, CircleCheck, TriangleAlert, Info, Soup, CupSoda, Salad, Beef, Croissant, UtensilsCrossed, Delete, LogOut, Loader2 } from "lucide-react";
 import qrcode from "qrcode-generator";
 import { cx, photoUrl, api, session, useLive } from "./lib.js";
+import { LANGS, getLang, setLang, onLang, addRu } from "./i18n.js";
 
 export const EASE = [0.22, 1, 0.36, 1];
 export const SPRING = { type: "spring", stiffness: 420, damping: 36, mass: 0.9 };
@@ -234,6 +235,7 @@ export function StaffApp({ role, children }) {
   const [pw, setPw] = useState("");
   const url = auth ? `/api/staff/events?token=${encodeURIComponent(auth.token)}` : null;
   const { data, status } = useLive(url);
+  useMenuRu(data?.menu);
   useEffect(() => { if (status === "logout") { store.clear(); setAuth(null); toast("Sessiya tugadi. Qaytadan kiring"); } }, [status]);
   useEffect(() => { document.title = `${ROLE_TITLE[role]} · Shu Shu Osh`; }, [role]);
   const login = async (secret) => {
@@ -251,6 +253,7 @@ export function StaffApp({ role, children }) {
   if (!auth) {
     return (
       <div className="min-h-[100dvh] bg-white grid place-items-center px-5 py-10">
+        <div className="fixed top-4 right-4"><LangSwitch size="sm" /></div>
         <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45, ease: EASE }} className="w-full max-w-[340px] text-center">
           <Logo size={72} className="mx-auto" />
           <h1 className="text-[28px] font-bold tracking-tight mt-4">{ROLE_TITLE[role]}</h1>
@@ -279,3 +282,24 @@ export function Online({ online }) {
   );
 }
 export function LogoutBtn({ onClick }) { return <IconBtn onClick={onClick} title="Chiqish" aria-label="Chiqish" className="text-stone-500"><LogOut size={18} /></IconBtn>; }
+
+/* ---------- Til tanlash: Oʻz · Ўз · Ру ---------- */
+export function LangSwitch({ className = "", size = "md" }) {
+  const [l, setL] = useState(getLang()); const id = useId();
+  useEffect(() => onLang(setL), []);
+  return (
+    <div translate="no" className={cx("relative inline-flex p-1 rounded-full bg-stone-100 shrink-0", className)}>
+      {LANGS.map(([k, lab]) => (
+        <button key={k} onClick={() => setLang(k)} aria-label={k === "uz" ? "Oʻzbekcha (lotin)" : k === "kr" ? "Ўзбекча (кирилл)" : "Русский"}
+          className={cx("relative rounded-full font-semibold transition-colors", size === "sm" ? "h-7 px-2.5 text-[12.5px]" : "h-9 px-3 text-[13.5px]", l === k ? "text-stone-950" : "text-stone-500")}>
+          {l === k && <motion.span layoutId={"lang" + id} className="absolute inset-0 rounded-full bg-white shadow-sm" transition={SPRING} />}
+          <span className="relative">{lab}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+/* Menyudagi admin kiritgan ruscha nomlarni tarjimaga qoʻshish */
+export function useMenuRu(menu) {
+  useEffect(() => { if (!menu) return; const m = {}; menu.forEach((x) => { if (x.nameRu) m[x.name] = x.nameRu; if (x.descRu && x.desc) m[x.desc] = x.descRu; }); addRu(m); }, [menu]);
+}

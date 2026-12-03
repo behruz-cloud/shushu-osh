@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Bell, Receipt, UtensilsCrossed, ClipboardList, Search, X, ChevronRight, CircleCheck, Clock, Package, Store, Star, Wallet, CreditCard, Smartphone, Banknote, MapPin, Hand, Sparkles, Loader2, ScanLine, ShoppingBag, Plus, Check, ArrowLeft } from "lucide-react";
 import { api, useLive, useNow, fmt, num, hhmm, mins, cx, sum, defSel, unitPrice, selLabels, live, PAY_FULL, photoUrl } from "./lib.js";
-import { Button, Sheet, Stepper, PillTabs, Segmented, Logo, DishImg, Badge, toast, IconBtn, SPRING, SOFT, EASE } from "./ui.jsx";
+import { Button, Sheet, Stepper, PillTabs, Segmented, Logo, DishImg, Badge, toast, IconBtn, SPRING, SOFT, EASE, LangSwitch, useMenuRu } from "./ui.jsx";
 
 const CALL_LABEL = { waiter: "Ofitsiantni chaqirish", non: "Qoʻshimcha non", idish: "Salfetka yoki idish", toza: "Stolni tozalash" };
 const CALL_ICON = { waiter: Hand, non: UtensilsCrossed, idish: Sparkles, toza: Sparkles };
@@ -179,6 +179,7 @@ export function MenuOnly() {
   const [pick, setPick] = useState(null);
   const [q, setQ] = useState(""); const [search, setSearch] = useState(false);
   useEffect(() => { api("/api/menu").then(setData).catch(() => {}); document.title = "Shu Shu Osh — Menyu"; }, []);
+  useMenuRu(data?.menu);
   if (!data) return <Loading />;
   return (
     <div className="min-h-[100dvh] bg-white">
@@ -208,7 +209,8 @@ function TopBar({ title, sub, search, setSearch, q, setQ, right }) {
               <div className="text-[14.5px] text-stone-500 leading-tight mt-0.5 truncate">{sub}</div>
             </div>
             {right}
-            <IconBtn onClick={() => setSearch(true)} aria-label="Qidirish"><Search size={23} /></IconBtn>
+            <LangSwitch size="sm" />
+            <IconBtn onClick={() => setSearch(true)} aria-label="Qidirish" className="-mr-2"><Search size={22} /></IconBtn>
           </motion.div>
         )}
     </header>
@@ -235,6 +237,7 @@ const page = { initial: { opacity: 0, y: 12 }, animate: { opacity: 1, y: 0, tran
 
 function Table({ slug }) {
   const { data, status } = useLive(`/api/t/${slug}/events`);
+  useMenuRu(data?.menu);
   const T0 = useNow(1000);
   const [tab, setTab] = useState("menu");
   const [cart, setCart] = useState(() => { try { return JSON.parse(sessionStorage.getItem("ss_cart_" + slug)) || []; } catch (e) { return []; } });
@@ -315,6 +318,7 @@ function Table({ slug }) {
         ) : (
           <header className="px-5 pt-5 pb-2 flex items-center gap-3">
             <h1 className="flex-1 text-[30px] font-bold tracking-tight">{{ cart: "Savat", orders: "Buyurtmalar", bill: "Hisob" }[tab]}</h1>
+            <LangSwitch size="sm" />
             <button onClick={() => setCallOpen(true)} className={cx("press h-11 pl-3.5 pr-4 rounded-full flex items-center gap-2 text-[14px] font-semibold transition-colors", hasCall ? "bg-green-50 text-green-800" : "bg-brand text-white")}>{hasCall ? <Check size={18} strokeWidth={2.6} /> : <Hand size={18} />}{hasCall ? "Chaqirildi" : "Ofitsiant"}</button>
           </header>
         )}

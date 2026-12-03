@@ -3,7 +3,7 @@ import { LayoutDashboard, FileSpreadsheet, Award, ExternalLink as Ext, ChartColu
 import { api, useNow, mins, hhmm, num, fmt, cx, sum, avg, sod, billOf, PAY_FULL, PAYS, WD, MON, photoUrl } from "./lib.js";
 import { motion, AnimatePresence } from "framer-motion";
 import { ReportsPage, TeamPage, CountUp, Bars, HBar } from "./Reports.jsx";
-import { Button, Sheet, Segmented, Logo, Online, LogoutBtn, Badge, DishImg, QR, Field, inputCls, toast, Wordmark } from "./ui.jsx";
+import { LangSwitch, Button, Sheet, Segmented, Logo, Online, LogoutBtn, Badge, DishImg, QR, Field, inputCls, toast, Wordmark } from "./ui.jsx";
 
 const TABS = [["stats", "Bugun", LayoutDashboard, "Jonli koʻrsatkichlar"], ["reports", "Hisobotlar", FileSpreadsheet, "Istalgan kun va soat boʻyicha · Excel · chop etish"], ["team", "Ofitsiantlar faoliyati", Award, "Har bir ofitsiantning ishi, baholari va ish vaqti"], ["menu", "Menyu", BookOpen, "Taomlar, narxlar va rasmlar"], ["staff", "Xodimlar", Users, "Ofitsiantlar, telefon raqamlar, stollar"], ["qr", "QR / NFC", QrCode, "Stollar uchun QR kodlar"], ["settings", "Sozlamalar", Settings, "Restoran, parol, Telegram bot"]];
 const STATION = { oshxona: "Oshxona", mangal: "Mangal", bar: "Bar" };
@@ -34,7 +34,8 @@ export default function Admin(props) {
             </motion.button>
           ))}
         </nav>
-        <div className="space-y-2 px-2">
+        <div className="space-y-3 px-2">
+          <LangSwitch size="sm" />
           <a href="/demo" target="_blank" rel="noreferrer" className="flex items-center gap-2 text-[13px] text-stone-500 hover:text-stone-950"><Ext size={14} /> Barcha ekranlar (taqdimot)</a>
           <div className="flex items-center justify-between"><Online online={online} /><LogoutBtn onClick={logout} /></div>
         </div>
@@ -46,7 +47,7 @@ export default function Admin(props) {
           <div className="px-4 h-[64px] flex items-center gap-3">
             <Logo size={38} />
             <div className="leading-tight min-w-0 flex-1"><div className="font-bold text-[16px] truncate">{data.settings.name}</div><div className="text-[12px] text-stone-500">{dateStr}</div></div>
-            <Online online={online} /><LogoutBtn onClick={logout} />
+            <LangSwitch size="sm" /><LogoutBtn onClick={logout} />
           </div>
           <nav className="px-3 pb-2.5 flex gap-1 overflow-x-auto no-scrollbar">
             {TABS.map(([k, l, Ic]) => <button key={k} onClick={() => go(k)} className={cx("relative h-10 px-4 rounded-full flex items-center gap-2 text-[14px] font-semibold whitespace-nowrap transition-colors", tab === k ? "text-white" : "text-stone-500")}>{tab === k && <motion.span layoutId="admintab" className="absolute inset-0 rounded-full bg-stone-950" transition={{ type: "spring", stiffness: 420, damping: 36 }} />}<span className="relative flex items-center gap-2"><Ic size={16} />{l}</span></button>)}
@@ -231,7 +232,7 @@ export function Switch({ on, onChange }) {
   return <button role="switch" aria-checked={on} onClick={() => onChange(!on)} className={cx("relative w-11 h-6 rounded-full transition-colors shrink-0", on ? "bg-green-500" : "bg-stone-300")}><span className={cx("absolute top-0.5 w-5 h-5 rounded-full bg-white shadow transition-all duration-300", on ? "left-[22px]" : "left-0.5")} /></button>;
 }
 function DishEdit({ item, data, act, onClose }) {
-  const [f, setF] = useState({ name: item.name || "", desc: item.desc || "", price: item.price ?? "", cat: item.cat, station: item.station, t: item.t, w: item.w || "", tag: item.tag || "" });
+  const [f, setF] = useState({ name: item.name || "", desc: item.desc || "", nameRu: item.nameRu || "", descRu: item.descRu || "", price: item.price ?? "", cat: item.cat, station: item.station, t: item.t, w: item.w || "", tag: item.tag || "" });
   const [busy, setBusy] = useState(false);
   const [del, setDel] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -249,6 +250,11 @@ function DishEdit({ item, data, act, onClose }) {
       <div className="space-y-3.5">
         <Field label="Nomi"><input value={f.name} onChange={set("name")} className={inputCls} /></Field>
         <Field label="Tavsif"><textarea value={f.desc} onChange={set("desc")} rows={2} className={inputCls + " h-auto py-2.5 resize-none"} /></Field>
+        <div className="rounded-2xl bg-stone-50 p-3 space-y-2.5">
+          <div className="text-[12.5px] text-stone-500">Ixtiyoriy — ruscha menyu uchun. Kirill yozuvi avtomatik.</div>
+          <Field label="Ruscha nomi"><input value={f.nameRu} onChange={set("nameRu")} className={inputCls} translate="no" /></Field>
+          <Field label="Ruscha tavsif"><textarea value={f.descRu} onChange={set("descRu")} rows={2} className={inputCls + " h-auto py-2.5 resize-none"} /></Field>
+        </div>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Narx (soʻm)"><input value={f.price} onChange={set("price")} inputMode="numeric" className={inputCls + " tnum"} /></Field>
           <Field label="Hajmi"><input value={f.w} onChange={set("w")} placeholder="1 porsiya" className={inputCls} /></Field>

@@ -7,4 +7,6 @@ import "@fontsource/onest/latin-700.css";
 import "@fontsource/montserrat/latin-800.css";
 import "./index.css";
 import App from "./App.jsx";
+import { startI18n } from "./i18n.js";
+startI18n();
 createRoot(document.getElementById("root")).render(<App />);

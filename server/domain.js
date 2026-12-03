@@ -236,6 +236,8 @@ const A = {
     const m = s.menu.find((x) => x.id === p.mid); if (!m) throw new HttpError(404, "Taom topilmadi"); const q = p.patch || {};
     if (q.name != null) { const v = String(q.name).trim().slice(0, 60); if (!v) throw new HttpError(400, "Nom boʻsh"); m.name = v; }
     if (q.desc != null) m.desc = String(q.desc).slice(0, 200);
+    if (q.nameRu != null) m.nameRu = String(q.nameRu).trim().slice(0, 60);
+    if (q.descRu != null) m.descRu = String(q.descRu).slice(0, 200);
     if (q.price != null) { const v = int(q.price, 0, 10000000); if (v == null) throw new HttpError(400, "Narx notoʻgʻri"); m.price = v; }
     if (q.t != null) { const v = int(q.t, 1, 180); if (v) m.t = v; }
     if (q.w != null) m.w = String(q.w).slice(0, 20);
@@ -249,7 +251,7 @@ const A = {
     if (!name || price == null) throw new HttpError(400, "Nom va narxni kiriting");
     const cat = s.cats.some((c) => c[0] === q.cat) ? q.cat : s.cats[0][0];
     const id = "m" + code(5);
-    s.menu.push({ id, cat, name, desc: String(q.desc || "").slice(0, 200), price, t: int(q.t, 1, 180) || 10, station: ["oshxona", "mangal", "bar"].includes(q.station) ? q.station : "oshxona", w: String(q.w || "1 porsiya").slice(0, 20), tag: "", opts: [], pop: 2, photo: 0, on: true });
+    s.menu.push({ id, cat, name, desc: String(q.desc || "").slice(0, 200), nameRu: String(q.nameRu || "").trim().slice(0, 60), descRu: String(q.descRu || "").slice(0, 200), price, t: int(q.t, 1, 180) || 10, station: ["oshxona", "mangal", "bar"].includes(q.station) ? q.station : "oshxona", w: String(q.w || "1 porsiya").slice(0, 20), tag: "", opts: [], pop: 2, photo: 0, on: true });
     return { id };
   }],
   "menu.delete": ["admin", (s, p) => { if (OSH_IDS.includes(p.mid)) throw new HttpError(400, "Asosiy taomni oʻchirib boʻlmaydi, stop-listga qoʻying"); s.menu = s.menu.filter((m) => m.id !== p.mid); }],
@@ -362,7 +364,7 @@ export function userByToken(token) {
 export function logout(token) { mutate((s) => { delete s.tokens[token]; }, { critical: true }); }
 
 /* ------------------------- Koʻrinishlar ------------------------- */
-const pubMenu = (s) => s.menu.map((m) => ({ id: m.id, cat: m.cat, name: m.name, desc: m.desc, price: m.price, t: m.t, w: m.w, tag: m.tag, opts: m.opts, photo: m.photo, on: m.on }));
+const pubMenu = (s) => s.menu.map((m) => ({ id: m.id, cat: m.cat, name: m.name, desc: m.desc, nameRu: m.nameRu || undefined, descRu: m.descRu || undefined, price: m.price, t: m.t, w: m.w, tag: m.tag, opts: m.opts, photo: m.photo, on: m.on }));
 export function publicMenu() { const s = get(); return { settings: { name: s.settings.name, svc: s.settings.svc }, cats: s.cats, menu: pubMenu(s), osh: { left: s.osh.left, total: s.osh.total } }; }
 
 export function tableView(slug) {

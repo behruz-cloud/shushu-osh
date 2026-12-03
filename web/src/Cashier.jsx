@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Receipt, Printer, Wallet, CreditCard, Smartphone, Banknote, Clock, Sparkles, CircleCheck, TriangleAlert, Lock, Search } from "lucide-react";
 import { useNow, mins, hhmm, num, fmt, cx, sum, live, billOf, useWakeLock, chime, PAY_FULL, PAYS } from "./lib.js";
 import { motion, AnimatePresence } from "framer-motion";
-import { Button, Sheet, Segmented, Logo, Online, LogoutBtn, Badge, inputCls, toast, Appear } from "./ui.jsx";
+import { LangSwitch, Button, Sheet, Segmented, Logo, Online, LogoutBtn, Badge, inputCls, toast, Appear } from "./ui.jsx";
 import { TableTile } from "./Waiter.jsx";
 
 const PAY_ICON = { naqd: Banknote, karta: CreditCard, click: Smartphone, payme: Smartphone };
@@ -61,6 +61,7 @@ export default function Cashier({ data, act, me, logout, online }) {
             <span className="text-left leading-tight"><span className="block text-[11.5px] text-stone-500">Smena · {hhmm(data.shiftStart)} dan</span><span className="block text-[15px] font-bold tnum">{fmt(shiftTotal)}</span></span>
             <span className="h-8 px-3 rounded-full bg-white text-[13px] font-semibold grid place-items-center tnum">{shiftSales.length} chek</span>
           </button>
+          <LangSwitch size="sm" />
           <LogoutBtn onClick={logout} />
         </div>
       </header>

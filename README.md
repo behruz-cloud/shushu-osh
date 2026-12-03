@@ -76,6 +76,12 @@ Token: @BotFather → `/newbot` → tokenni `.env` (yoki Render’da `BOT_TOKEN`
 
 💡 Maslahat: ofitsiant telefonida shu bot chatiga alohida baland ovoz qo‘ying (Telegram → chat → Bildirishnomalar → Ovoz) va bot chatini ovozsiz rejimga qo‘ymasin.
 
+## Uch til
+
+Har bir ekranda **Oʻz · Ўз · Ру** tugmasi bor (tanlov qurilmada eslab qolinadi).
+- Kirill yozuvi lotinchadan avtomatik oʻgiriladi — admin yangi taom qoʻshsa ham darhol kirillda chiqadi.
+- Ruscha tarjimalar `web/src/i18n-ru.js` da. Yangi taom uchun ruscha nom va tavsifni **Admin → Menyu → taomni tahrirlash** oynasida kiritish mumkin.
+
 ## 4. Bepul serverda doimiy ishlatish (Render + Neon)
 
 - **Server uxlamaydi:** dastur Render’da o‘zini har 9 daqiqada o‘zi uyg‘otib turadi — cron-job yoki boshqa xizmat kerak emas.
