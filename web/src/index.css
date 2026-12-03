@@ -1,0 +1,36 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html { -webkit-text-size-adjust: 100%; }
+body { @apply bg-white text-stone-900 antialiased; -webkit-tap-highlight-color: transparent; }
+.tnum { font-variant-numeric: tabular-nums; }
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.fade-in { animation: fadeIn .2s ease; }
+.sheet-up { animation: sheetUp .32s cubic-bezier(.22,1,.36,1); }
+.sheet-right { animation: sheetRight .32s cubic-bezier(.22,1,.36,1); }
+.toast-in { animation: toastIn .3s cubic-bezier(.22,1,.36,1); }
+@keyframes fadeIn { from { opacity: 0 } }
+@keyframes sheetUp { from { transform: translate(-50%, 24px); opacity: .6 } }
+@media (min-width: 640px) { @keyframes sheetUp { from { transform: translate(-50%, calc(-50% + 16px)); opacity: .5 } } }
+@keyframes sheetRight { from { transform: translateX(32px); opacity: .5 } }
+@keyframes toastIn { from { transform: translateY(-8px); opacity: 0 } }
+.shake { animation: shake .35s; }
+@keyframes shake { 20%,60% { transform: translateX(-6px) } 40%,80% { transform: translateX(6px) } }
+.ring-alert { animation: ringAlert 1.4s ease-in-out infinite; }
+@keyframes ringAlert { 0%,100% { box-shadow: 0 0 0 0 rgba(229,57,53,.45) } 50% { box-shadow: 0 0 0 6px rgba(229,57,53,0) } }
+.ring-ok { animation: ringOk 1.6s ease-in-out infinite; }
+@keyframes ringOk { 0%,100% { box-shadow: 0 0 0 0 rgba(22,163,74,.45) } 50% { box-shadow: 0 0 0 6px rgba(22,163,74,0) } }
+.progress-run { background: linear-gradient(90deg, #16a34a 0%, #86efac 50%, #16a34a 100%); background-size: 200% 100%; animation: run 1.4s linear infinite; }
+@keyframes run { to { background-position: -200% 0 } }
+
+/* Chop etish (chek va QR tablichkalar) */
+.print-only { display: none; }
+@media print {
+  @page { margin: 6mm; }
+  body * { visibility: hidden !important; }
+  .print-area, .print-area * { visibility: visible !important; }
+  .print-area { display: block !important; position: absolute; left: 0; top: 0; width: 100%; }
+  .print-only { display: block !important; }
+}

@@ -1,0 +1,1 @@
+{ "name": "Shu Shu Osh", "short_name": "Shu Shu Osh", "start_url": "/", "display": "standalone", "background_color": "#ffffff", "theme_color": "#E53935", "icons": [{ "src": "/logo.webp", "sizes": "398x447", "type": "image/webp" }] }

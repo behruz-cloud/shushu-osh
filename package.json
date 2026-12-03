@@ -1,0 +1,13 @@
+{
+  "name": "shushu-osh",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Shu Shu Osh — NFC/QR menyu, oshxona, ofitsiant, kassa va admin tizimi",
+  "engines": { "node": ">=18.17" },
+  "scripts": {
+    "start": "node server/index.js",
+    "build": "npm --prefix web install && npm --prefix web run build",
+    "dev:web": "npm --prefix web run dev"
+  }
+}
