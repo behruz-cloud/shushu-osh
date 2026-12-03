@@ -130,7 +130,7 @@ export function mutate(fn, opts) {
   critNext = !!opts?.critical;
   const r = fn(S);
   rev++;
-  if (!timer) timer = setTimeout(saveFile, 150);
+  if (!timer) timer = setTimeout(saveFile, 1000);
   if (db.enabled()) { dbDirty = true; scheduleDb(critNext); }
   critNext = false;
   for (const l of listeners) { try { l(rev); } catch (e) { console.error(e); } }

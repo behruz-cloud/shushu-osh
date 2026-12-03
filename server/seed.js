@@ -87,7 +87,7 @@ export function baseState() {
     staff, tables, zones: ZONES.map((z) => z.name), cats: CATS, menu,
     osh: { left: 150, total: 150, at: now(), zeroAt: null },
     sessions: {}, orders: [], calls: [], sales: [], days: [], reviews: [], shifts: [],
-    stats: [], outLog: [], cancelLog: [], recentKeys: {},
+    stats: [], outLog: [], cancelLog: [], recentKeys: {}, shiftLog: [], callLog: [], pendingReg: {},
     funnel: { day: sod(now()), scan: 0, cart: 0, sent: 0, paid: 0 },
     seq: 0, shiftStart: now(),
   };
@@ -97,33 +97,58 @@ export function baseState() {
 export function seedDemo(s) {
   const T0 = now(), d0 = sod(T0);
   const hw = (h) => ({ 8: .25, 9: .55, 10: .7, 11: .9, 12: 1.25, 13: 1.3, 14: .9, 15: .5, 16: .45, 17: .55, 18: .7, 19: .75, 20: .6, 21: .35 }[h] || 0.2);
-  for (let k = 14; k >= 1; k--) {
-    const day = d0 - k * 864e5, wd = new Date(day).getDay(), b = wd === 0 || wd === 6 ? 1.3 : 1;
-    let rev = 0, checks = 0;
-    for (let h = 8; h < 22; h++) { const w = hw(h) * b * (0.85 + Math.random() * 0.3); rev += w * 9 * 105000; checks += w * 9; }
-    s.days.push({ d: day, rev: Math.round(rev / 1000) * 1000, checks: Math.round(checks) });
-  }
   const tw = sum(s.menu.map((m) => m.pop));
   const pick = () => { let r = Math.random() * tw; for (const m of s.menu) { r -= m.pop; if (r <= 0) return m; } return s.menu[0]; };
   const qtyFor = (m) => (m.id === "osh" ? 1 + rnd(4) : m.id === "manti" ? 3 + rnd(4) : m.cat === "kabob" ? 2 + rnd(4) : 1 + rnd(2));
   const pays = ["naqd", "naqd", "naqd", "karta", "karta", "karta", "click", "click", "payme"];
-  let tm = Math.min(d0 + 3 * 3600e3, T0 - 4 * 3600e3);
+  const waiterAt = (table, tm) => s.tables[table - 1].waiterId;
+  // 14 kunlik batafsil savdo (har bir chek alohida) — hisobotlar va filtrlar haqiqiy ishlashi uchun
+  const start = d0 - 14 * 864e5 + 3 * 3600e3; // 14 kun oldin, 08:00
+  let tm = start;
   while (true) {
-    tm += (60 / (Math.max(hw(new Date(tm).getHours()), 0.35) * 9)) * 60000 * (0.7 + Math.random() * 0.6);
+    const h = new Date(tm).getHours();
+    if (h >= 22 || h < 8) { const n = new Date(tm); if (h >= 22) n.setDate(n.getDate() + 1); n.setHours(8, rnd(10), 0, 0); tm = n.getTime(); continue; }
+    const wd = new Date(tm).getDay(), b = wd === 0 || wd === 6 ? 1.3 : 1;
+    tm += (60 / (Math.max(hw(h), 0.3) * 9 * b)) * 60000 * (0.7 + Math.random() * 0.6);
     if (tm > T0 - 15 * 60000) break;
+    if (new Date(tm).getHours() >= 22) continue;
     const agg = {};
     for (let j = 0, k = 2 + rnd(4); j < k; j++) {
       const m = pick(); if (m.id === "suzma") continue; const q = qtyFor(m);
-      agg[m.id] = agg[m.id] || { mid: m.id, name: m.name, cat: m.cat, qty: 0, amt: 0 }; agg[m.id].qty += q; agg[m.id].amt += q * m.price;
-      s.stats.push({ mid: m.id, m: Math.max(1, m.t * (0.75 + Math.random() * 0.45)), at: tm - 20 * 60000 });
+      agg[m.id] = agg[m.id] || { mid: m.id, name: m.name, cat: m.cat, qty: 0, amt: 0, unit: m.price, opts: [] }; agg[m.id].qty += q; agg[m.id].amt += q * m.price;
+      if (tm > d0) s.stats.push({ mid: m.id, m: Math.max(1, m.t * (0.75 + Math.random() * 0.45)), at: tm - 20 * 60000 });
     }
-    const items = Object.values(agg), sub = sum(items.map((i) => i.amt)), svc = Math.round(sub * 0.1 / 100) * 100;
+    const items = Object.values(agg); if (!items.length) continue;
+    const sub = sum(items.map((i) => i.amt)), svc = Math.round(sub * 0.1 / 100) * 100;
+    const disc = Math.random() < 0.05 ? Math.round((sub + svc) * 0.1 / 100) * 100 : 0;
     const table = 1 + rnd(15), t = s.tables[table - 1], ords = 1 + rnd(2);
-    s.seq += ords; s.funnel.sent += ords; s.funnel.paid++; s.funnel.cart += ords; s.funnel.scan += ords + (Math.random() < 0.4 ? 1 : 0);
-    s.sales.push({ id: uid(), no: s.sales.length + 1, table, zone: t.zone, waiterId: t.waiterId, opened: tm - (30 + rnd(30)) * 60000, closed: tm, sub, svc, discount: 0, total: sub + svc, pay: pays[rnd(pays.length)], items, orders: ords, cashier: "Kassir" });
+    if (tm > d0) { s.seq += ords; s.funnel.sent += ords; s.funnel.paid++; s.funnel.cart += ords; s.funnel.scan += ords + (Math.random() < 0.4 ? 1 : 0); }
+    s.sales.push({ id: uid(), no: s.sales.length + 1, table, zone: t.zone, waiterId: waiterAt(table, tm), opened: tm - (30 + rnd(30)) * 60000, closed: tm, sub, svc, discount: disc, discountPct: disc ? 10 : 0, total: sub + svc - disc, pay: pays[rnd(pays.length)], items, orders: ords, cashier: "Kassir" });
+    // chaqiruvlar va ularga javob vaqti
+    for (let c = rnd(3); c > 0; c--) s.callLog.push({ staffId: waiterAt(table, tm), table, type: ["waiter", "non", "idish", "toza"][rnd(4)], at: tm - rnd(40) * 60000, ms: (12 + rnd(70)) * 1000 * (waiterAt(table, tm) === "w2" ? 1.3 : 1) });
   }
-  [[5, "Hammasi juda mazali, tez olib kelishdi"], [5, ""], [4, "Osh zoʻr, lekin choy kech keldi"], [5, "Xizmat a'lo"], [3, "Kutish biroz uzoq boʻldi"]].forEach(([stars, text], i) =>
-    s.reviews.push({ id: uid(), table: 1 + rnd(15), stars, text, at: T0 - (i + 1) * 47 * 60000, waiterId: i % 2 ? "w2" : "w1" }));
+  s.callLog.sort((a, b) => a.at - b.at);
+  // ishga kelish-ketish vaqtlari
+  for (let k = 14; k >= 0; k--) {
+    const day = d0 - k * 864e5;
+    for (const [id, late] of [["w1", 0], ["w2", 8]]) {
+      const on = day + 3 * 3600e3 + (40 + late + rnd(25)) * 60000; // ~08:40–09:15
+      s.shiftLog.push({ staffId: id, on: true, at: on });
+      const off = day + 16 * 3600e3 + (30 + rnd(60)) * 60000; // ~21:30–22:30
+      if (off < T0) s.shiftLog.push({ staffId: id, on: false, at: off });
+    }
+  }
+  s.shiftLog.sort((a, b) => a.at - b.at);
+  // mijozlar fikrlari (14 kun)
+  const TX = { 5: ["Hammasi juda mazali, tez olib kelishdi", "Xizmat aʼlo", "Osh zoʻr!", "Ofitsiant juda xushmuomala", "", "", "Yana kelamiz"], 4: ["Osh zoʻr, lekin choy kech keldi", "Yaxshi, biroz kutdik", ""], 3: ["Kutish biroz uzoq boʻldi", "Non sovuq edi"], 2: ["Buyurtmani adashtirishdi"] };
+  for (let i = 0; i < 70; i++) {
+    const w = Math.random() < 0.55 ? "w1" : "w2"; const r = Math.random();
+    const stars = w === "w1" ? (r < 0.7 ? 5 : r < 0.92 ? 4 : 3) : (r < 0.55 ? 5 : r < 0.82 ? 4 : r < 0.95 ? 3 : 2);
+    const at = T0 - rnd(14 * 24) * 3600e3; const hh = new Date(at).getHours(); if (hh < 9 || hh > 21) continue;
+    s.reviews.push({ id: uid(), table: 1 + rnd(15), stars, text: TX[stars][rnd(TX[stars].length)], at, waiterId: w });
+  }
+  s.reviews.sort((a, b) => a.at - b.at);
+  s.staff.forEach((w) => (w.onShift = true));
   s.menu.find((m) => m.id === "suzma").on = false;
   s.outLog.push({ mid: "suzma", at: T0 - 40 * 60000 });
   s.osh.left = 64;
@@ -155,7 +180,7 @@ export function seedDemo(s) {
   s.calls.push({ id: uid(), table: 14, type: "bill", pay: "karta", at: T0 - 40000, done: null, by: null, escalated: false });
   s.calls.push({ id: uid(), table: 13, type: "waiter", at: T0 - 25000, done: null, by: null, escalated: false });
   s.tables[3].state = "cleaning"; s.tables[3].cleanSince = T0 - 3 * 60000;
-  s.shiftStart = Math.min(d0 + 3 * 3600e3, ...s.sales.map((x) => x.closed));
+  s.shiftStart = d0 + 3 * 3600e3;
   s.saleSeq = s.sales.length;
   s.demo = true;
   return s;
@@ -167,6 +192,8 @@ export function migrate(s) {
   s.settings.ownerChats = s.settings.ownerChats || [];
   delete s.settings.ownerLinkCode;
   s.pendingReg = s.pendingReg || {};
+  s.shiftLog = s.shiftLog || [];
+  s.callLog = s.callLog || [];
   s.staff.forEach((w) => {
     if (w.phone == null) w.phone = "";
     if (w.onShift == null) w.onShift = false;

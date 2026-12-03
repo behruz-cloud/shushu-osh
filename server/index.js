@@ -119,6 +119,10 @@ async function handle(req, res) {
       const u = auth(req, url); const b = await body(req, 100000);
       return send(res, 200, domain.action(String(b.type || ""), { ...(b.payload || {}), _token: u.token }, u));
     }
+    if (p === "/api/admin/report" && M === "GET") {
+      const u = auth(req, url); if (u.role !== "admin") throw new HttpError(403, "Ruxsat yoʻq");
+      return send(res, 200, domain.report(url.searchParams.get("from"), url.searchParams.get("to")));
+    }
     if (p === "/api/admin/photo" && M === "POST") {
       const u = auth(req, url); if (u.role !== "admin") throw new HttpError(403, "Ruxsat yoʻq");
       const b = await body(req, 3e6);

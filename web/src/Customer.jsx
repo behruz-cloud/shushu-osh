@@ -311,12 +311,21 @@ function Table({ slug }) {
 
         {tab === "menu" ? (
           <TopBar title={`${data.table.n}-stol`} sub={`${data.table.zone}${data.table.waiter ? ` · ${data.table.waiter}` : ""}`} search={search} setSearch={setSearch} q={q} setQ={setQ}
-            right={<IconBtn onClick={() => setCallOpen(true)} aria-label="Ofitsiantni chaqirish"><Bell size={23} />{hasCall && <span className="absolute top-2.5 right-2.5 w-2.5 h-2.5 rounded-full bg-brand ring-2 ring-white" />}</IconBtn>} />
+ />
         ) : (
           <header className="px-5 pt-5 pb-2 flex items-center gap-3">
             <h1 className="flex-1 text-[30px] font-bold tracking-tight">{{ cart: "Savat", orders: "Buyurtmalar", bill: "Hisob" }[tab]}</h1>
-            <IconBtn onClick={() => setCallOpen(true)} aria-label="Ofitsiantni chaqirish"><Bell size={23} />{hasCall && <span className="absolute top-2.5 right-2.5 w-2.5 h-2.5 rounded-full bg-brand ring-2 ring-white" />}</IconBtn>
+            <button onClick={() => setCallOpen(true)} className={cx("press h-11 pl-3.5 pr-4 rounded-full flex items-center gap-2 text-[14px] font-semibold transition-colors", hasCall ? "bg-green-50 text-green-800" : "bg-brand text-white")}>{hasCall ? <Check size={18} strokeWidth={2.6} /> : <Hand size={18} />}{hasCall ? "Chaqirildi" : "Ofitsiant"}</button>
           </header>
+        )}
+
+        {tab === "menu" && !search && (
+          <div className="px-4 pb-3 grid grid-cols-[1fr_auto] gap-2">
+            <motion.button whileTap={{ scale: 0.97 }} onClick={() => setCallOpen(true)} className={cx("h-[56px] rounded-full flex items-center justify-center gap-2.5 text-[16px] font-semibold transition-colors", hasCall ? "bg-green-50 text-green-800" : "bg-brand text-white shadow-[0_10px_24px_-12px_rgba(229,57,53,.8)]")}>
+              {hasCall ? <><span className="relative flex w-2.5 h-2.5"><span className="absolute inset-0 rounded-full bg-green-500 animate-ping opacity-60" /><span className="relative w-2.5 h-2.5 rounded-full bg-green-600" /></span>Ofitsiant kelmoqda…</> : <><Hand size={21} /> Ofitsiantni chaqirish</>}
+            </motion.button>
+            <motion.button whileTap={{ scale: 0.97 }} onClick={() => go("bill")} className="h-[56px] px-5 rounded-full bg-stone-100 flex items-center gap-2 text-[15px] font-semibold"><Receipt size={19} />{ses?.bill.total ? <span className="tnum">{num(ses.bill.total)}</span> : "Hisob"}</motion.button>
+          </div>
         )}
 
         <AnimatePresence>

@@ -138,6 +138,7 @@ export const customer = {
 };
 
 /* ------------------------- Xodimlar ------------------------- */
+export function logShift(s, staffId, on) { s.shiftLog.push({ staffId, on, at: now() }); if (s.shiftLog.length > 4000) s.shiftLog = s.shiftLog.slice(-3000); }
 const ROLE_OK = { admin: ["admin", "cashier", "waiter", "kitchen"], cashier: ["cashier", "waiter"], waiter: ["waiter"], kitchen: ["kitchen"] };
 const pinTaken = (s, pin, exceptId) => s.auth.kitchenPin === pin || s.auth.cashierPin === pin || s.staff.some((w) => w.pin === pin && w.id !== exceptId);
 const ord = (s, id) => { const o = s.orders.find((x) => x.id === id); if (!o) throw new HttpError(404, "Buyurtma topilmadi"); return o; };
@@ -163,7 +164,12 @@ const A = {
   "osh.batch": ["kitchen", (s, p) => { const size = int(p.size, 10, 1000) || 150; s.osh = { left: size, total: size, at: now(), zeroAt: null }; s.menu.forEach((m) => { if (OSH_IDS.includes(m.id)) m.on = true; }); }],
 
   /* Ofitsiant */
-  "call.done": ["waiter", (s, p, u) => { const c = s.calls.find((x) => x.id === p.id); if (!c || c.done) return { already: true }; if (c.type === "bill") throw new HttpError(409, "Hisobni kassa yopadi"); c.done = now(); c.by = u.name; emit("call:done", { id: c.id }); }],
+  "call.done": ["waiter", (s, p, u) => {
+    const c = s.calls.find((x) => x.id === p.id); if (!c || c.done) return { already: true }; if (c.type === "bill") throw new HttpError(409, "Hisobni kassa yopadi");
+    c.done = now(); c.by = u.name; c.byId = u.staffId || null;
+    if (u.staffId) { s.callLog.push({ staffId: u.staffId, table: c.table, type: c.type, at: c.done, ms: c.done - c.at }); if (s.callLog.length > 6000) s.callLog = s.callLog.slice(-5000); }
+    emit("call:done", { id: c.id });
+  }],
   "order.served": ["waiter", (s, p, u) => { const o = ord(s, p.id); if (o.status !== "ready") return { already: true }; o.status = "served"; o.servedAt = now(); o.servedBy = u.name; emit("order:served", { id: o.id }); }],
   "item.ack": ["waiter", (s, p) => { const o = ord(s, p.id); const i = o.items.find((x) => x.id === p.itemId); if (i) i.ack = true; }],
   "table.cleaned": ["waiter", (s, p, u) => { const t = tableBy(s, p.n); if (t.state !== "cleaning") return { already: true }; t.state = t.sid ? "busy" : "free"; t.cleanSince = null; t.cleanedBy = u.name; emit("table:cleaned", { n: t.n, by: u.name }); }],
@@ -182,6 +188,7 @@ const A = {
   }],
   "shift.set": ["waiter", (s, p, u) => {
     const w = s.staff.find((x) => x.id === u.staffId); if (!w) throw new HttpError(400, "Faqat ofitsiant uchun");
+    if (w.onShift !== !!p.on) logShift(s, w.id, !!p.on);
     w.onShift = !!p.on; w.shiftAt = now(); emit("staff:shift", { id: w.id, from: "web" });
     return { onShift: w.onShift };
   }],
@@ -406,8 +413,50 @@ export function staffView(user, botOn) {
     out.cancelLog = s.cancelLog.filter((x) => x.at >= d0);
     out.auth = { adminDefault: !!s.auth.adminDefault, kitchenPin: s.auth.kitchenPin, cashierPin: s.auth.cashierPin };
     out.demo = !!s.demo;
-    out.allSales = s.sales.filter((x) => x.closed >= d0 - 29 * 864e5).map((x) => ({ closed: x.closed, total: x.total, pay: x.pay, table: x.table, waiterId: x.waiterId, items: x.items.map((i) => ({ mid: i.mid, name: i.name, cat: i.cat, qty: i.qty, amt: i.amt })) }));
+    out.allSales = s.sales.filter((x) => x.closed >= d0).map((x) => ({ closed: x.closed, total: x.total, pay: x.pay, table: x.table, waiterId: x.waiterId, items: x.items.map((i) => ({ mid: i.mid, name: i.name, cat: i.cat, qty: i.qty, amt: i.amt })) }));
   }
   return out;
 }
 export { live, avg };
+
+/* ------------------------- Hisobot (admin) ------------------------- */
+export function report(from, to) {
+  const s = get();
+  from = Math.max(0, Number(from) || sod(now())); to = Number(to) || now();
+  if (to < from) [from, to] = [to, from];
+  if (to - from > 93 * 864e5) throw new HttpError(400, "Davr 3 oydan oshmasin");
+  const inR = (t) => t >= from && t <= to;
+  return {
+    from, to,
+    sales: s.sales.filter((x) => inR(x.closed)).map((x) => ({ id: x.id, no: x.no, table: x.table, zone: x.zone, waiterId: x.waiterId, opened: x.opened, closed: x.closed, sub: x.sub, svc: x.svc, discount: x.discount || 0, total: x.total, pay: x.pay, cashier: x.cashier, items: x.items.map((i) => ({ mid: i.mid, name: i.name, cat: i.cat, qty: i.qty, amt: i.amt })) })),
+    reviews: s.reviews.filter((r) => inR(r.at)),
+    shiftLog: s.shiftLog.filter((x) => x.at >= from - 864e5 && x.at <= to),
+    callLog: s.callLog.filter((x) => inR(x.at)),
+    staff: s.staff.map((w) => ({ id: w.id, name: w.name, active: w.active, onShift: !!w.onShift })),
+    cats: s.cats,
+  };
+}
+
+/* Ofitsiantning shaxsiy hisoboti (bot uchun) */
+export function staffReport(staffId, from, to = now()) {
+  const s = get(); const inR = (t) => t >= from && t <= to;
+  const sales = s.sales.filter((x) => x.waiterId === staffId && inR(x.closed));
+  const reviews = s.reviews.filter((r) => r.waiterId === staffId && inR(r.at));
+  const calls = s.callLog.filter((c) => c.staffId === staffId && inR(c.at));
+  const shifts = s.shiftLog.filter((x) => x.staffId === staffId && inR(x.at)).sort((a, b) => a.at - b.at);
+  // ish vaqti: on..off juftliklari
+  let worked = 0, start = null; const days = {};
+  const w = s.staff.find((x) => x.id === staffId);
+  for (const e of shifts) {
+    if (e.on && start == null) { start = e.at; const d = sod(e.at); if (!days[d]) days[d] = e.at; }
+    if (!e.on && start != null) { worked += e.at - start; start = null; }
+  }
+  if (start != null && w?.onShift) worked += to - start;
+  return {
+    checks: sales.length, revenue: sum(sales.map((x) => x.total)), avgCheck: sales.length ? sum(sales.map((x) => x.total)) / sales.length : 0,
+    guests: sales.length, orders: sum(sales.map((x) => x.orders || 1)),
+    calls: calls.length, avgCallSec: calls.length ? avg(calls.map((c) => c.ms)) / 1000 : 0,
+    rating: reviews.length ? avg(reviews.map((r) => r.stars)) : null, reviews: reviews.slice(-5).reverse(), nReviews: reviews.length,
+    firstStart: Object.values(days).sort((a, b) => a - b)[0] || null, workedMs: worked,
+  };
+}

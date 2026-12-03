@@ -1,5 +1,5 @@
 import { get, mutate } from "./store.js";
-import { bus, action, billOf, waiterName, CALL_TYPES, PAYS, live } from "./domain.js";
+import { bus, action, billOf, waiterName, CALL_TYPES, PAYS, live, staffReport, logShift } from "./domain.js";
 import { now, hhmm, fmt, num, sum, avg, sod, esc, normPhone, samePhone, prettyPhone } from "./util.js";
 
 const TOKEN = process.env.BOT_TOKEN || "";
@@ -41,8 +41,8 @@ function waiterChats(n, all = false) {
   return (on.length ? on : linked).map((w) => w.tgChatId);
 }
 const staffByChat = (s, chat) => s.staff.find((w) => w.active && w.tgChatId === chat && w.consentAt);
-const KB_OFF = [["🟢 Ishni boshlash"], ["📋 Stollarim", "ℹ️ Yordam"]];
-const KB_ON = [["🔴 Ishni tugatish"], ["📋 Stollarim", "ℹ️ Yordam"]];
+const KB_OFF = [["🟢 Ishni boshlash"], ["📊 Hisobotim", "📋 Stollarim"], ["ℹ️ Yordam"]];
+const KB_ON = [["🔴 Ishni tugatish"], ["📊 Hisobotim", "📋 Stollarim"], ["ℹ️ Yordam"]];
 const KB_OWNER = [["📊 Bugungi hisobot"]];
 const kbFor = (w) => (w.onShift ? KB_ON : KB_OFF);
 const contactKb = [[{ text: "📱 Telefon raqamni yuborish", request_contact: true }]];
@@ -125,6 +125,8 @@ const HELP = [
   "⏱ Bir daqiqada javob boʻlmasa, xabar boshqa ofitsiantlarga ham ketadi.",
   "🔴 <b>Ishni tugatish</b> — smena tugaganda bosing.",
   "📋 <b>Stollarim</b> — stollaringiz holati.",
+  "📊 <b>Hisobotim</b> — nechta mijozga xizmat qildingiz, cheklar, ishga kelgan vaqtingiz va baholaringiz.",
+  "🔁 Chaqiruvni qabul qilmaguningizcha bot har 30 soniyada qayta jiringlaydi.",
 ].join("\n");
 
 function todayReport(s) {
@@ -141,6 +143,28 @@ function tablesText(s, w) {
   });
   return `<b>${esc(w.name)}</b>, stollaringiz:\n${rows.join("\n") || "—"}\n\nHolat: ${w.onShift ? "🟢 ishdasiz" : "⚪️ ishda emassiz"}`;
 }
+const dur = (ms) => { const m = Math.round(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)} soat ${m % 60} daq` : `${m} daq`; };
+const PERIODS = { today: "Bugun", week: "Oxirgi 7 kun", month: "Oxirgi 30 kun" };
+function myReportText(s, w, period = "today") {
+  const from = period === "week" ? sod(now()) - 6 * 864e5 : period === "month" ? sod(now()) - 29 * 864e5 : sod(now());
+  const r = staffReport(w.id, from);
+  const stars = r.rating ? "⭐".repeat(Math.round(r.rating)) : "";
+  return [
+    `📊 <b>${esc(w.name)}</b> — ${PERIODS[period].toLowerCase()}`,
+    "",
+    period === "today"
+      ? (r.firstStart ? `🕘 Ishga keldingiz: <b>${hhmm(r.firstStart)}</b>${r.workedMs ? ` · ishladingiz ${dur(r.workedMs)}` : ""}` : "🕘 Bugun «Ishni boshlash» bosilmagan")
+      : (r.workedMs ? `🕘 Jami ish vaqti: <b>${dur(r.workedMs)}</b>` : "🕘 Ish vaqti qayd etilmagan"),
+    `🙋 Xizmat koʻrsatilgan mijozlar (stollar): <b>${r.guests}</b> · buyurtmalar ${r.orders}`,
+    `🧾 Yopilgan cheklar: <b>${r.checks}</b> · ${fmt(r.revenue)}`,
+    r.checks ? `💳 Oʻrtacha chek: ${fmt(r.avgCheck)}` : "",
+    `🔔 Chaqiruvlarga javob: <b>${r.calls}</b>${r.calls ? ` · oʻrtacha ${Math.round(r.avgCallSec)} soniyada` : ""}`,
+    `⭐ Baho: ${r.rating ? `<b>${r.rating.toFixed(1)}</b> ${stars} (${r.nReviews} ta)` : "hali yoʻq"}`,
+    ...(r.reviews.filter((x) => x.text).length ? ["", "<b>Mijozlar fikri:</b>", ...r.reviews.filter((x) => x.text).slice(0, 4).map((x) => `${"⭐".repeat(x.stars)} «${esc(x.text)}» — ${new Date(x.at).toLocaleDateString("ru-RU")}`)] : []),
+  ].filter((x) => x !== "").join("\n");
+}
+const repButtons = (cur) => [Object.entries(PERIODS).map(([k, l]) => ({ text: (k === cur ? "• " : "") + l, callback_data: "rep:" + k }))];
+
 function askPhone(chat, name) {
   return send(chat, [
     `Assalomu alaykum! Bu <b>${esc(name)}</b> xodimlari uchun bot.`,
@@ -197,9 +221,13 @@ async function onUpdate(u) {
     if (text === "🟢 Ishni boshlash" || text === "🔴 Ishni tugatish" || cmd === "/ish") {
       if (!w) return askPhone(chat, s.settings.name);
       const on = cmd === "/ish" ? !w.onShift : text.startsWith("🟢");
-      mutate((st) => { const x = st.staff.find((y) => y.id === w.id); x.onShift = on; x.shiftAt = now(); }, { critical: true });
+      mutate((st) => { const x = st.staff.find((y) => y.id === w.id); if (x.onShift !== on) logShift(st, x.id, on); x.onShift = on; x.shiftAt = now(); }, { critical: true });
       const mine = s.tables.filter((t) => t.waiterId === w.id).map((t) => t.n);
       return send(chat, on ? `🟢 <b>Ish boshlandi.</b> Omad!\nStollaringiz: ${mine.join(", ") || "—"}\nChaqiruvlar shu yerga keladi.` : "🔴 <b>Ish tugadi.</b> Rahmat! Endi chaqiruvlar sizga kelmaydi.", { kb: on ? KB_ON : KB_OFF });
+    }
+    if (text === "📊 Hisobotim" || cmd === "/hisobotim") {
+      if (!w) return askPhone(chat, s.settings.name);
+      return send(chat, myReportText(s, w, "today"), { buttons: repButtons("today") });
     }
     if (text === "📋 Stollarim" || cmd === "/stollar") {
       if (!w) return askPhone(chat, s.settings.name);
@@ -244,6 +272,11 @@ async function onUpdate(u) {
     }
     const w = staffByChat(s, chat);
     if (!w) return answer("Siz roʻyxatdan oʻtmagansiz. /start bosing", true);
+    if (kind === "rep") {
+      const period = PERIODS[id] ? id : "today";
+      await tg("editMessageText", { chat_id: chat, message_id: q.message.message_id, text: myReportText(s, w, period), parse_mode: "HTML", reply_markup: { inline_keyboard: repButtons(period) } }).catch(() => {});
+      return answer(PERIODS[period]);
+    }
     const user = { role: "waiter", name: w.name, staffId: w.id };
     let text = "Bajarildi";
     try {
@@ -252,6 +285,28 @@ async function onUpdate(u) {
       else if (kind === "cln") { const r = action("table.cleaned", { n: Number(id) }, user); if (r?.already) text = "Stol allaqachon tozalangan"; }
     } catch (e) { text = e.message; }
     answer(text);
+  }
+}
+
+/* Qabul qilinmaguncha har 30 soniyada qayta jiringlatish (telefon cho'ntakda bo'lsa ham eshitiladi).
+   Eski eslatma o'chiriladi — chat toza qoladi. */
+const reminders = new Map(); // callId -> { n, at, msgs: [{chat,id}] }
+const REMIND_MS = 30000, REMIND_MAX = 8;
+async function remind() {
+  const s = get();
+  for (const [id, r] of reminders) if (!s.calls.some((c) => c.id === id && !c.done)) { reminders.delete(id); for (const m of r.msgs) tg("deleteMessage", { chat_id: m.chat, message_id: m.id }).catch(() => {}); }
+  for (const c of s.calls.filter((x) => !x.done && x.type !== "bill")) {
+    const r = reminders.get(c.id) || { n: 0, at: c.at, msgs: [] };
+    if (now() - r.at < REMIND_MS || r.n >= REMIND_MAX) { reminders.set(c.id, r); continue; }
+    for (const m of r.msgs) tg("deleteMessage", { chat_id: m.chat, message_id: m.id }).catch(() => {});
+    r.msgs = []; r.n++; r.at = now();
+    const mins = Math.max(1, Math.round((now() - c.at) / 60000));
+    const chats = waiterChats(c.table, !!c.escalated);
+    for (const chat of chats) {
+      const res = await send(chat, `🔁 <b>Eslatma</b> · ${head(c.table)}\n${CALL_TYPES[c.type]} — ${now() - c.at < 60000 ? "hali javob yoʻq" : mins + " daqiqadan beri kutmoqda"}`, { buttons: [[{ text: "✅ Qabul qildim", callback_data: "call:" + c.id }]] });
+      if (res) r.msgs.push({ chat, id: res.message_id });
+    }
+    reminders.set(c.id, r);
   }
 }
 
@@ -271,7 +326,7 @@ function escalate() {
 export async function startBot() {
   if (!TOKEN) { console.log("ℹ️  BOT_TOKEN berilmagan — Telegram bot oʻchirilgan (.env faylga qoʻshing)"); return; }
   wire();
-  setInterval(() => { try { escalate(); } catch (e) { console.error(e); } }, 10000);
+  setInterval(() => { try { escalate(); remind().catch((e) => console.error("Eslatma:", e.message)); } catch (e) { console.error(e); } }, 10000);
   let offset = 0;
   for (;;) {
     try {

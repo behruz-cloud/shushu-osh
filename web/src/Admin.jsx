@@ -1,59 +1,95 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ChartColumn, BookOpen, Users, QrCode, Settings, Camera, Pencil, Trash2, Plus, Copy, ExternalLink, Printer, RefreshCw, Star, TriangleAlert, CircleCheck, Link2, Unlink, TrendingUp, Receipt, Timer, Armchair } from "lucide-react";
+import { LayoutDashboard, FileSpreadsheet, Award, ExternalLink as Ext, ChartColumn, BookOpen, Users, QrCode, Settings, Camera, Pencil, Trash2, Plus, Copy, ExternalLink, Printer, RefreshCw, Star, TriangleAlert, CircleCheck, Link2, Unlink, TrendingUp, Receipt, Timer, Armchair } from "lucide-react";
 import { api, useNow, mins, hhmm, num, fmt, cx, sum, avg, sod, billOf, PAY_FULL, PAYS, WD, MON, photoUrl } from "./lib.js";
 import { motion, AnimatePresence } from "framer-motion";
+import { ReportsPage, TeamPage, CountUp, Bars, HBar } from "./Reports.jsx";
 import { Button, Sheet, Segmented, Logo, Online, LogoutBtn, Badge, DishImg, QR, Field, inputCls, toast, Wordmark } from "./ui.jsx";
 
-const TABS = [["stats", "Koʻrsatkichlar", ChartColumn], ["menu", "Menyu", BookOpen], ["staff", "Xodimlar", Users], ["qr", "QR / NFC", QrCode], ["settings", "Sozlamalar", Settings]];
+const TABS = [["stats", "Bugun", LayoutDashboard, "Jonli koʻrsatkichlar"], ["reports", "Hisobotlar", FileSpreadsheet, "Istalgan kun va soat boʻyicha · Excel · chop etish"], ["team", "Ofitsiantlar faoliyati", Award, "Har bir ofitsiantning ishi, baholari va ish vaqti"], ["menu", "Menyu", BookOpen, "Taomlar, narxlar va rasmlar"], ["staff", "Xodimlar", Users, "Ofitsiantlar, telefon raqamlar, stollar"], ["qr", "QR / NFC", QrCode, "Stollar uchun QR kodlar"], ["settings", "Sozlamalar", Settings, "Restoran, parol, Telegram bot"]];
 const STATION = { oshxona: "Oshxona", mangal: "Mangal", bar: "Bar" };
 
 export default function Admin(props) {
   const { data, logout, online, mustChange } = props;
   const [tab, setTab] = useState(() => (mustChange ? "settings" : "stats"));
+  const [staffSel, setStaffSel] = useState(null);
   const d = new Date(sod(Date.now()));
+  const cur = TABS.find((t) => t[0] === tab);
+  const go = (k) => { setTab(k); window.scrollTo({ top: 0 }); };
+  const openStaff = (id) => { setStaffSel(id); go("team"); };
+  const dateStr = `${["Yakshanba", "Dushanba", "Seshanba", "Chorshanba", "Payshanba", "Juma", "Shanba"][d.getDay()]}, ${d.getDate()}-${MON[d.getMonth()]}`;
   return (
-    <div className="min-h-[100dvh] bg-stone-50">
-      <header className="bg-white/90 backdrop-blur-xl sticky top-0 z-30 shadow-[0_1px_0_rgba(9,9,11,.06)] print:hidden">
-        <div className="max-w-[1280px] mx-auto px-4 h-[68px] flex items-center gap-3">
-          <Logo size={40} />
-          <div className="leading-tight"><div className="font-bold text-[17px]">{data.settings.name}</div><div className="text-[12.5px] text-stone-500">{["Yakshanba", "Dushanba", "Seshanba", "Chorshanba", "Payshanba", "Juma", "Shanba"][d.getDay()]}, {d.getDate()}-{MON[d.getMonth()]}</div></div>
-          <div className="ml-auto flex items-center gap-3"><Online online={online} /><LogoutBtn onClick={logout} /></div>
+    <div className="min-h-[100dvh] bg-stone-50 lg:flex">
+      {/* Yon panel (kompyuter) */}
+      <aside className="hidden lg:flex flex-col w-[264px] shrink-0 h-[100dvh] sticky top-0 bg-white shadow-[1px_0_0_rgba(9,9,11,.06)] px-4 py-5 print:hidden">
+        <div className="flex items-center gap-3 px-2">
+          <Logo size={44} />
+          <div className="leading-tight min-w-0"><div className="font-bold text-[17px] tracking-tight truncate">{data.settings.name}</div><div className="text-[12.5px] text-stone-500">{dateStr}</div></div>
         </div>
-        <nav className="max-w-[1280px] mx-auto px-3 pb-2.5 flex gap-1 overflow-x-auto no-scrollbar">
-          {TABS.map(([k, l, Ic]) => <button key={k} onClick={() => setTab(k)} className={cx("relative h-10 px-4 rounded-full flex items-center gap-2 text-[14px] font-semibold whitespace-nowrap transition-colors", tab === k ? "text-white" : "text-stone-500 hover:text-stone-900")}>{tab === k && <motion.span layoutId="admintab" className="absolute inset-0 rounded-full bg-stone-950" transition={{ type: "spring", stiffness: 420, damping: 36 }} />}<span className="relative flex items-center gap-2"><Ic size={16} />{l}</span></button>)}
+        <nav className="mt-7 space-y-1 flex-1">
+          {TABS.map(([k, l, Ic], i) => (
+            <motion.button key={k} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.03 * i }} onClick={() => go(k)}
+              className={cx("relative w-full h-12 px-4 rounded-2xl flex items-center gap-3 text-[14.5px] font-semibold transition-colors", tab === k ? "text-white" : "text-stone-600 hover:bg-stone-100 hover:text-stone-950")}>
+              {tab === k && <motion.span layoutId="sidenav" className="absolute inset-0 rounded-2xl bg-stone-950" transition={{ type: "spring", stiffness: 420, damping: 36 }} />}
+              <Ic size={19} className="relative" /><span className="relative">{l}</span>
+            </motion.button>
+          ))}
         </nav>
-      </header>
-      <main className="max-w-[1280px] mx-auto p-3 sm:p-4">
-        {data.auth?.adminDefault && <div className="mb-3 rounded-[20px] bg-amber-50 px-4 py-3 text-[14px] text-amber-950 flex items-center gap-3 print:hidden"><TriangleAlert size={18} className="shrink-0" /><span className="flex-1">Standart admin paroli ishlatilmoqda. Xavfsizlik uchun uni darhol oʻzgartiring.</span>{tab !== "settings" && <Button size="sm" variant="dark" onClick={() => setTab("settings")}>Oʻzgartirish</Button>}</div>}
-        {data.demo && tab === "stats" && <div className="mb-3 rounded-[20px] bg-blue-50 px-4 py-3 text-[14px] text-blue-950 print:hidden">Hozir namunaviy maʼlumotlar koʻrsatilmoqda. Haqiqiy ishni boshlashdan oldin «Sozlamalar» boʻlimida ularni tozalang.</div>}
-          <motion.div key={tab} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.24 }}>
-            {tab === "stats" && <Stats {...props} />}
+        <div className="space-y-2 px-2">
+          <a href="/demo" target="_blank" rel="noreferrer" className="flex items-center gap-2 text-[13px] text-stone-500 hover:text-stone-950"><Ext size={14} /> Barcha ekranlar (taqdimot)</a>
+          <div className="flex items-center justify-between"><Online online={online} /><LogoutBtn onClick={logout} /></div>
+        </div>
+      </aside>
+
+      <div className="flex-1 min-w-0">
+        {/* Telefon/planshet: yuqori panel */}
+        <header className="lg:hidden bg-white/90 backdrop-blur-xl sticky top-0 z-30 shadow-[0_1px_0_rgba(9,9,11,.06)] print:hidden">
+          <div className="px-4 h-[64px] flex items-center gap-3">
+            <Logo size={38} />
+            <div className="leading-tight min-w-0 flex-1"><div className="font-bold text-[16px] truncate">{data.settings.name}</div><div className="text-[12px] text-stone-500">{dateStr}</div></div>
+            <Online online={online} /><LogoutBtn onClick={logout} />
+          </div>
+          <nav className="px-3 pb-2.5 flex gap-1 overflow-x-auto no-scrollbar">
+            {TABS.map(([k, l, Ic]) => <button key={k} onClick={() => go(k)} className={cx("relative h-10 px-4 rounded-full flex items-center gap-2 text-[14px] font-semibold whitespace-nowrap transition-colors", tab === k ? "text-white" : "text-stone-500")}>{tab === k && <motion.span layoutId="admintab" className="absolute inset-0 rounded-full bg-stone-950" transition={{ type: "spring", stiffness: 420, damping: 36 }} />}<span className="relative flex items-center gap-2"><Ic size={16} />{l}</span></button>)}
+          </nav>
+        </header>
+        <main className="max-w-[1320px] mx-auto p-4 lg:p-8">
+          <motion.div key={"h" + tab} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }} className="mb-5 hidden lg:block print:hidden">
+            <h1 className="text-[30px] font-bold tracking-tight leading-tight">{cur[1]}</h1>
+            <p className="text-[14.5px] text-stone-500 mt-0.5">{cur[3]}</p>
+          </motion.div>
+          {data.auth?.adminDefault && <div className="mb-4 rounded-[20px] bg-amber-50 px-4 py-3 text-[14px] text-amber-950 flex items-center gap-3 print:hidden"><TriangleAlert size={18} className="shrink-0" /><span className="flex-1">Standart admin paroli ishlatilmoqda. Xavfsizlik uchun uni darhol oʻzgartiring.</span>{tab !== "settings" && <Button size="sm" variant="dark" onClick={() => go("settings")}>Oʻzgartirish</Button>}</div>}
+          {data.demo && (tab === "stats" || tab === "reports" || tab === "team") && <div className="mb-4 rounded-[20px] bg-blue-50 px-4 py-3 text-[14px] text-blue-950 print:hidden">Hozir namunaviy maʼlumotlar koʻrsatilmoqda (14 kunlik). Haqiqiy ishni boshlashdan oldin «Sozlamalar» boʻlimida ularni tozalang.</div>}
+          <motion.div key={tab} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28 }}>
+            {tab === "stats" && <Stats {...props} openStaff={openStaff} />}
+            {tab === "reports" && <ReportsPage {...props} openStaff={openStaff} />}
+            {tab === "team" && <TeamPage {...props} initial={staffSel} />}
             {tab === "menu" && <MenuAdmin {...props} />}
             {tab === "staff" && <StaffAdmin {...props} />}
             {tab === "qr" && <QrAdmin {...props} />}
             {tab === "settings" && <SettingsAdmin {...props} />}
           </motion.div>
-      </main>
+        </main>
+      </div>
     </div>
   );
 }
 
 const Card = ({ title, sub, right, children, className = "" }) => (
-  <section className={cx("rounded-[24px] bg-white shadow-soft p-5", className)}>
+  <motion.section initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1], delay: 0.1 }} className={cx("rounded-[24px] bg-white shadow-soft p-5", className)}>
     {(title || right) && <div className="flex items-start gap-3 mb-3"><div className="flex-1"><h3 className="font-bold text-[15.5px]">{title}</h3>{sub && <p className="text-[13px] text-stone-500">{sub}</p>}</div>{right}</div>}
     {children}
-  </section>
+  </motion.section>
 );
-const Kpi = ({ label, value, sub, icon: Ic }) => (
-  <div className="rounded-[24px] bg-white shadow-soft p-5">
-    <div className="flex items-center gap-2 text-[13px] text-stone-500"><Ic size={15} />{label}</div>
-    <div className="text-[24px] font-bold tnum mt-1.5 leading-tight">{value}</div>
-    {sub && <div className="text-[12.5px] text-stone-500 mt-0.5">{sub}</div>}
-  </div>
+const Kpi = ({ label, value, n, format, sub, icon: Ic, i = 0 }) => (
+  <motion.div initial={{ opacity: 0, y: 18, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: "spring", stiffness: 260, damping: 30, delay: i * 0.06 }} whileHover={{ y: -3 }} className="rounded-[24px] bg-white shadow-soft p-5">
+    <div className="flex items-center gap-2.5 text-[13px] text-stone-500"><span className="w-9 h-9 rounded-full bg-stone-100 text-stone-700 grid place-items-center"><Ic size={17} /></span>{label}</div>
+    <div className="text-[26px] font-bold tnum mt-3 leading-none tracking-tight flex flex-wrap items-baseline gap-x-1.5 gap-y-1"><span className="whitespace-nowrap">{n != null ? <CountUp value={n} format={format === fmt ? num : format} /> : value}</span>{n != null && format === fmt && <span className="text-[14px] font-semibold text-stone-500">soʻm</span>}</div>
+    {sub && <div className="text-[12.5px] text-stone-500 mt-1.5">{sub}</div>}
+  </motion.div>
 );
 
 /* ==================== Koʻrsatkichlar ==================== */
-function Stats({ data }) {
+function Stats({ data, openStaff }) {
   const T0 = useNow(30000);
   const d0 = sod(T0);
   const sales = (data.allSales || []).filter((x) => x.closed >= d0);
@@ -80,33 +116,27 @@ function Stats({ data }) {
   const stop = data.menu.filter((m) => !m.on);
   return (
     <div className="space-y-3">
-      <div className="grid gap-3 grid-cols-2 lg:grid-cols-5">
-        <Kpi icon={TrendingUp} label="Bugungi tushum" value={fmt(rev)} sub={yest ? `kecha jami: ${fmt(yest.rev)}` : "yopilgan cheklar"} />
-        <Kpi icon={Receipt} label="Cheklar" value={sales.length} sub={`oʻrtacha ${fmt(sales.length ? rev / sales.length : 0)}`} />
-        <Kpi icon={Armchair} label="Hozir zalda" value={`${busy.length} / ${data.tables.length}`} sub={`ochiq hisoblar: ${fmt(openSum)}`} />
-        <Kpi icon={Timer} label="Oʻrtacha tayyorlash" value={prep ? `${prep.toFixed(1).replace(".", ",")} daq` : "—"} sub="buyurtmadan tayyor boʻlguncha" />
-        <Kpi icon={Star} label="Mijozlar bahosi" value={rv30.length ? avg(rv30.map((r) => r.stars)).toFixed(1).replace(".", ",") : "—"} sub={`oxirgi 30 kun, ${rv30.length} ta baho`} />
+      <div className="grid gap-3 grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
+        <Kpi i={0} icon={TrendingUp} label="Bugungi tushum" n={rev} format={fmt} sub={yest ? `kecha jami: ${fmt(yest.rev)}` : "yopilgan cheklar"} />
+        <Kpi i={1} icon={Receipt} label="Cheklar" n={sales.length} format={num} sub={`oʻrtacha ${fmt(sales.length ? rev / sales.length : 0)}`} />
+        <Kpi i={2} icon={Armchair} label="Hozir zalda" value={`${busy.length} / ${data.tables.length}`} sub={`ochiq hisoblar: ${fmt(openSum)}`} />
+        <Kpi i={3} icon={Timer} label="Oʻrtacha tayyorlash" value={prep ? `${prep.toFixed(1).replace(".", ",")} daq` : "—"} sub="buyurtmadan tayyor boʻlguncha" />
+        <Kpi i={4} icon={Star} label="Mijozlar bahosi" value={rv30.length ? avg(rv30.map((r) => r.stars)).toFixed(1).replace(".", ",") : "—"} sub={`oxirgi 30 kun, ${rv30.length} ta baho`} />
       </div>
       <div className="grid gap-3 lg:grid-cols-[1.4fr_1fr]">
         <Card title="Soatlar boʻyicha tushum" sub="Bugun yopilgan cheklar">
-          <div className="flex items-end gap-1.5 h-[180px] border-b border-stone-200">
-            {byHour.map((v, i) => <div key={i} className="flex-1 h-full flex items-end group relative"><div className={cx("w-full rounded-t", hours[i] === new Date(T0).getHours() ? "bg-brand" : "bg-stone-800")} style={{ height: `${Math.max(v ? 3 : 0, (v / hMax) * 100)}%` }} /><span className="absolute bottom-full mb-1 left-1/2 -translate-x-1/2 text-[11px] bg-stone-900 text-white rounded px-1.5 py-0.5 tnum opacity-0 group-hover:opacity-100 whitespace-nowrap pointer-events-none">{num(v)}</span></div>)}
-          </div>
-          <div className="flex gap-1.5 mt-1">{hours.map((h) => <span key={h} className="flex-1 text-center text-[11px] text-stone-500 tnum">{h}</span>)}</div>
+          <Bars height={190} data={byHour.map((v, i) => ({ k: hours[i], label: `${hours[i]}:00`, short: hours[i], v }))} hi={new Date(T0).getHours()} format={fmt} />
         </Card>
         <Card title="Oxirgi 14 kun" sub="Kunlik tushum">
-          <div className="flex items-end gap-1.5 h-[180px] border-b border-stone-200">
-            {days.map((x) => <div key={x.d} className="flex-1 h-full flex items-end group relative"><div className={cx("w-full rounded-t", x.today ? "bg-brand" : "bg-stone-300")} style={{ height: `${Math.max(2, (x.rev / dMax) * 100)}%` }} /><span className="absolute bottom-full mb-1 left-1/2 -translate-x-1/2 text-[11px] bg-stone-900 text-white rounded px-1.5 py-0.5 tnum opacity-0 group-hover:opacity-100 whitespace-nowrap pointer-events-none">{fmt(x.rev)}</span></div>)}
-          </div>
-          <div className="flex gap-1.5 mt-1">{days.map((x) => <span key={x.d} className="flex-1 text-center text-[10.5px] text-stone-500">{x.today ? "Bugun" : WD[new Date(x.d).getDay()]}</span>)}</div>
+          <Bars height={190} color="bg-stone-300" data={days.map((x) => ({ k: x.d, label: x.today ? "Bugun" : new Date(x.d).toLocaleDateString("ru-RU"), short: x.today ? "Bugun" : WD[new Date(x.d).getDay()], v: x.rev }))} hi={d0} format={fmt} />
         </Card>
       </div>
       <div className="grid gap-3 lg:grid-cols-3">
         <Card title="Eng koʻp tushum keltirgan taomlar" sub="Bugun">
-          {tops.length ? tops.map((x) => <div key={x.name} className="py-1.5"><div className="flex justify-between text-[14px]"><span className="font-medium">{x.name}</span><span className="tnum text-stone-600">{x.qty} ta · {num(x.amt)}</span></div><div className="h-1.5 rounded-full bg-stone-100 mt-1"><div className="h-full rounded-full bg-stone-800" style={{ width: `${(x.amt / tMax) * 100}%` }} /></div></div>) : <Empty />}
+          {tops.length ? tops.map((x, i) => <HBar key={x.name} label={x.name} value={x.amt} max={tMax} right={`${x.qty} ta · ${num(x.amt)}`} delay={0.2 + i * 0.05} />) : <Empty />}
         </Card>
         <Card title="Toʻlov usullari" sub="Bugun">
-          {Object.keys(PAY_FULL).map((k) => <div key={k} className="py-2"><div className="flex justify-between text-[14px]"><span>{PAY_FULL[k]}</span><span className="tnum font-semibold">{fmt(pays[k] || 0)}</span></div><div className="h-1.5 rounded-full bg-stone-100 mt-1"><div className="h-full rounded-full bg-brand" style={{ width: `${((pays[k] || 0) / pTot) * 100}%` }} /></div></div>)}
+          {Object.keys(PAY_FULL).map((k, i) => <HBar key={k} label={PAY_FULL[k]} value={pays[k] || 0} max={pTot} right={fmt(pays[k] || 0)} color="bg-brand" delay={0.2 + i * 0.06} />)}
           <div className="mt-3 pt-3 border-t border-stone-100 text-[13px] text-stone-600 space-y-1">
             <div className="flex justify-between"><span>QR/NFC orqali kirganlar</span><span className="tnum">{F.scan || 0}</span></div>
             <div className="flex justify-between"><span>Buyurtma berilgan</span><span className="tnum">{F.sent || 0}</span></div>
@@ -124,10 +154,10 @@ function Stats({ data }) {
         </Card>
       </div>
       <div className="grid gap-3 lg:grid-cols-[1.2fr_1fr]">
-        <Card title="Ofitsiantlar" sub="Bugungi natijalar, baho — oxirgi 30 kun">
+        <Card title="Ofitsiantlar" sub="Bugungi natijalar · bosing — batafsil">
           <div className="overflow-x-auto"><table className="w-full text-[14px]">
             <thead><tr className="text-left text-[12.5px] text-stone-500 border-b border-stone-200"><th className="py-2 font-medium">Ism</th><th className="font-medium">Stollar</th><th className="font-medium">Cheklar</th><th className="font-medium text-right">Tushum</th><th className="font-medium text-right">Baho</th><th className="font-medium text-right">Telegram</th></tr></thead>
-            <tbody>{waiters.map((w) => <tr key={w.id} className="border-b border-stone-100 last:border-0"><td className="py-2 font-medium">{w.name}{!w.active && <span className="text-stone-400"> (oʻchirilgan)</span>}</td><td className="tnum">{w.tables}</td><td className="tnum">{w.checks}</td><td className="text-right tnum">{num(w.rev)}</td><td className="text-right tnum">{w.rating ? `${w.rating.toFixed(1)} (${w.nr})` : "—"}</td><td className="text-right">{w.tg ? <Badge tone="green">ulangan</Badge> : <Badge>yoʻq</Badge>}</td></tr>)}</tbody>
+            <tbody>{waiters.map((w) => <tr key={w.id} onClick={() => openStaff?.(w.id)} className="border-b border-stone-100 last:border-0 cursor-pointer hover:bg-stone-50"><td className="py-2 font-medium">{w.name}{!w.active && <span className="text-stone-400"> (oʻchirilgan)</span>}</td><td className="tnum">{w.tables}</td><td className="tnum">{w.checks}</td><td className="text-right tnum">{num(w.rev)}</td><td className="text-right tnum">{w.rating ? `${w.rating.toFixed(1)} (${w.nr})` : "—"}</td><td className="text-right">{w.tg ? <Badge tone="green">ulangan</Badge> : <Badge>yoʻq</Badge>}</td></tr>)}</tbody>
           </table></div>
         </Card>
         <Card title="Mijozlar fikri" sub="Oxirgi baholar">

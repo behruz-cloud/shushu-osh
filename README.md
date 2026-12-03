@@ -69,6 +69,8 @@ Tugmani bossangiz, tizimda ham bajariladi: ofitsiant ilovasi, oshxona va kassada
 4. Raqam admin kiritgan raqam bilan bir xil bo‘lsa, bot qoidalarni ko‘rsatadi → **«✅ Roziman»**.
 5. Smenaga chiqqanda **«🟢 Ishni boshlash»**, ketayotganda **«🔴 Ishni tugatish»** (yoki ilovadagi «Ishdaman» tugmasi). Chaqiruvlar faqat ishdagi ofitsiantlarga boradi; hech kim ishda bo‘lmasa — ro‘yxatdan o‘tgan hammaga (chaqiruv yo‘qolmaydi).
 6. Egasi: **Admin → Sozlamalar → Telegram bot → Egasining telefon raqami** → egasi botda Start → raqam yuborish.
+7. **📊 Hisobotim** — har bir ofitsiant istalgan payt oʻz hisobotini oladi (bugun / 7 kun / 30 kun): xizmat koʻrsatgan mijozlar, yopilgan cheklar, ishga kelgan vaqti, ish vaqti, chaqiruvga javob tezligi, baholari va fikrlar.
+8. **Qayta jiringlash** — chaqiruv qabul qilinmaguncha bot har 30 soniyada (8 martagacha) yangi xabar yuboradi, eskisini oʻchiradi. Telefon choʻntakda boʻlsa ham har safar ovoz chiqadi.
 
 Token: @BotFather → `/newbot` → tokenni `.env` (yoki Render’da `BOT_TOKEN`) ga yozing.
 
