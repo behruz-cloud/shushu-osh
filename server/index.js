@@ -40,6 +40,7 @@ const clients = new Set(); // {res, kind:"staff"|"table", user?, slug?}
 function sse(res) {
   res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache, no-transform", connection: "keep-alive", "x-accel-buffering": "no" });
   res.write("retry: 3000\n\n");
+  res.write(":" + " ".repeat(2048) + "\n\n"); // oraliq proksilar oqimni ushlab qolmasligi uchun
 }
 function push(c) {
   try {
@@ -55,7 +56,7 @@ function push(c) {
 }
 let pending = null;
 store.onChange(() => { if (pending) return; pending = setTimeout(() => { pending = null; for (const c of clients) push(c); }, 80); });
-setInterval(() => { for (const c of clients) c.res.write(": ping\n\n"); }, 20000);
+setInterval(() => { for (const c of clients) c.res.write("event: ping\ndata: 1\n\n"); }, 15000);
 
 /* ---------------- Yordamchilar ---------------- */
 function send(res, status, obj) { const b = JSON.stringify(obj); res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }); res.end(b); }

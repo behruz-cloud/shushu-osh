@@ -44,24 +44,48 @@ export const session = (role) => ({
 });
 
 /* Server bilan jonli aloqa (SSE). Uzilsa o'zi qayta ulanadi. */
+/* Jonli ma'lumot: SSE (darhol yangilanish) + zaxira so'rov.
+   Ba'zi tarmoqlarda (provayder/antivirus) SSE oqimi bloklanadi yoki ushlab qolinadi —
+   shunda sahifa abadiy aylanib qolmasligi uchun har 3 soniyada oddiy so'rov bilan yangilaymiz. */
 export function useLive(url) {
   const [data, setData] = useState(null);
   const [status, setStatus] = useState("connecting");
   const [error, setError] = useState(null);
   useEffect(() => {
     if (!url) return;
-    let es, stop = false, t;
-    const open = () => {
-      es = new EventSource(url);
-      es.addEventListener("state", (e) => { setData(JSON.parse(e.data)); setStatus("online"); setError(null); });
-      es.addEventListener("fail", (e) => { try { setError(JSON.parse(e.data).error); } catch (_) {} });
-      es.addEventListener("logout", () => { stop = true; es.close(); setStatus("logout"); });
-      es.onerror = () => { if (stop) return; setStatus("offline"); es.close(); t = setTimeout(open, 2500); };
+    let es, stop = false, t, lastSse = 0, lastOk = 0, polling = false;
+    const snap = url.includes("/api/staff/events") ? url.replace("/api/staff/events", "/api/staff/state") : url.replace(/\/events(\?|$)/, "$1");
+    const got = (d) => { if (stop) return; setData(d); setError(null); };
+    const poll = async () => {
+      if (polling || stop) return; polling = true;
+      try {
+        const r = await fetch(snap, { cache: "no-store" });
+        if (r.status === 401) { stop = true; es && es.close(); setStatus("logout"); return; }
+        const j = await r.json();
+        if (!r.ok) { setError(j.error || "Xatolik"); } else { got(j); lastOk = Date.now(); setStatus("online"); }
+      } catch (e) {} finally { polling = false; }
     };
-    open();
-    const onVis = () => { if (document.visibilityState === "visible" && es && es.readyState === 2 && !stop) { clearTimeout(t); open(); } };
+    const open = () => {
+      try { es && es.close(); } catch (e) {}
+      es = new EventSource(url);
+      es.addEventListener("state", (e) => { lastSse = Date.now(); got(JSON.parse(e.data)); });
+      es.addEventListener("ping", () => { lastSse = Date.now(); });
+      es.addEventListener("fail", (e) => { lastSse = Date.now(); try { setError(JSON.parse(e.data).error); } catch (_) {} });
+      es.addEventListener("logout", () => { stop = true; es.close(); setStatus("logout"); });
+      es.onerror = () => { if (stop) return; es.close(); clearTimeout(t); t = setTimeout(open, 3000); };
+    };
+    poll(); open();
+    // SSE 30 soniya jim bo'lsa — har 3 soniyada oddiy so'rov
+    const iv = setInterval(() => {
+      if (stop) return;
+      const now = Date.now(); const sseAlive = now - lastSse < 30000;
+      if (!sseAlive) poll();
+      if (now - lastSse > 75000 && es && es.readyState !== 2) open(); // osilib qolgan oqimni qayta ochish
+      setStatus(sseAlive || now - lastOk < 10000 ? "online" : "offline");
+    }, 3000);
+    const onVis = () => { if (document.visibilityState === "visible" && !stop) { poll(); if (!es || es.readyState === 2 || Date.now() - lastSse > 30000) open(); } };
     document.addEventListener("visibilitychange", onVis);
-    return () => { stop = true; clearTimeout(t); es && es.close(); document.removeEventListener("visibilitychange", onVis); };
+    return () => { stop = true; clearTimeout(t); clearInterval(iv); es && es.close(); document.removeEventListener("visibilitychange", onVis); };
   }, [url]);
   return { data, status, error };
 }
